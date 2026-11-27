@@ -25,6 +25,7 @@
 #include <QOpenGLExtraFunctions>
 
 class OpenGL;
+class QImage;
 
 namespace Legacy {
 
@@ -154,6 +155,10 @@ private:
     std::unique_ptr<StaticVbos> m_staticVbos;
     std::unique_ptr<TexLookup> m_texLookup;
     std::unique_ptr<FBO> m_fbo;
+    std::unique_ptr<QOpenGLTexture> m_hillshadeMaskTexture;
+    std::unique_ptr<QOpenGLTexture> m_hillshadeImageTexture;
+    qint64 m_hillshadeMaskKey = 0;
+    qint64 m_hillshadeImageKey = 0;
     UboManager &m_uboManager;
 
 protected:
@@ -331,6 +336,13 @@ public:
 
 public:
     void cleanup();
+    static constexpr int HILLSHADE_MASK_TEXTURE_UNIT = 6;
+    static constexpr int HILLSHADE_IMAGE_TEXTURE_UNIT = 7;
+    void setHillshadeTextures(const QImage &image, const QImage &mask);
+    void renderHillshadeLayer(const glm::mat4 &projection,
+                              float opacity,
+                              glm::vec2 levels,
+                              bool background);
 
     NODISCARD ShaderPrograms &getShaderPrograms();
 

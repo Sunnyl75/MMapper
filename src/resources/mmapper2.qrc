@@ -228,6 +228,8 @@
         <file>shaders/legacy/blit/vert.glsl</file>
         <file>shaders/legacy/fullscreen/frag.glsl</file>
         <file>shaders/legacy/fullscreen/vert.glsl</file>
+        <file>shaders/legacy/hillshade-image/vert.glsl</file>
+        <file>shaders/legacy/hillshade-image/frag.glsl</file>
         <file>shaders/legacy/weather/atmosphere/frag.glsl</file>
         <file>shaders/legacy/weather/atmosphere/vert.glsl</file>
         <file>shaders/legacy/weather/particle/frag.glsl</file>

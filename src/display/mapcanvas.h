@@ -38,10 +38,13 @@
 #include <glm/glm.hpp>
 
 #include <QColor>
+#include <QImage>
 #include <QMatrix4x4>
 #include <QOpenGLDebugMessage>
 #include <QSize>
 #include <QtCore>
+
+class HillshadeImage;
 
 class CharacterBatch;
 class ConnectionSelection;
@@ -201,6 +204,13 @@ private:
     Signal2Lifetime m_lifetime;
     GLWeather m_weather;
     BackgroundMapLayer m_backgroundMap;
+    QString m_hillshadeFile;
+    size_t m_hillshadeFileRevision = 0;
+    size_t m_hillshadeBackgroundRevision = 0;
+    std::optional<Map> m_hillshadeForeground;
+    std::shared_ptr<const HillshadeImage> m_hillshadeImage;
+    QImage m_hillshadeMask;
+    void updateHillshade();
     bool m_cleanedUp = false;
 
     // Deferred (defer-to-next-render) state for GL work that historically ran
@@ -348,6 +358,7 @@ public:
     void actuallyPaintGL();
     void paintMap();
     void renderMapBatches();
+    void paintHillshadeLayer();
     void paintBatchedInfomarks();
     void paintSelections();
     void paintSelectionArea();

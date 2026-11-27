@@ -186,6 +186,10 @@ public:
         NamedConfig<int> backgroundMapOpacity{"BACKGROUND_MAP_OPACITY", 40};
         NamedConfig<bool> backgroundMapSoften{"BACKGROUND_MAP_SOFTEN", true};
         NamedConfig<bool> backgroundMapShadow{"BACKGROUND_MAP_SHADOW", true};
+        NamedConfig<QString> hillshadeImageFile{"HILLSHADE_IMAGE_FILE", {}};
+        NamedConfig<int> terrainHillshadeOpacity{"TERRAIN_HILLSHADE_OPACITY", 35};
+        NamedConfig<int> hillshadeBlackPoint{"HILLSHADE_BLACK_POINT", 0};
+        NamedConfig<int> hillshadeWhitePoint{"HILLSHADE_WHITE_POINT", 100};
         // Explicit reload trigger; never polled from disk or persisted.
         NamedConfig<size_t> backgroundMapReload{"BACKGROUND_MAP_RELOAD", 0};
         NamedConfig<bool> trilinearFiltering{"TRILINEAR_FILTERING", true};

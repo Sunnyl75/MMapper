@@ -87,6 +87,13 @@ MapCanvas::MapCanvas(MapData &mapData,
     connect(&m_backgroundMap, &BackgroundMapLayer::sig_log, this, [this](const QString &message) {
         emit sig_log(QStringLiteral("BackgroundMap"), message);
     });
+    auto &settings = setConfig().canvas;
+    const auto repaintHillshade = [this]() { m_frameManager.requestUpdate(); };
+    settings.hillshadeImageFile.registerChangeCallback(m_lifetime, repaintHillshade);
+    settings.terrainHillshadeOpacity.registerChangeCallback(m_lifetime, repaintHillshade);
+    settings.hillshadeBlackPoint.registerChangeCallback(m_lifetime, repaintHillshade);
+    settings.hillshadeWhitePoint.registerChangeCallback(m_lifetime, repaintHillshade);
+
     syncViewportConfig();
 
     m_longPressTimer.setSingleShot(true);

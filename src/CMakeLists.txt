@@ -68,6 +68,8 @@ set(mmapper_SRCS
     display/BackgroundMapLayer.cpp
     display/BackgroundMapLayer.h
     display/BackgroundMapLoader.cpp
+    display/HillshadeImage.cpp
+    display/HillshadeImage.h
     preferences/BackgroundMapPage.cpp
     preferences/BackgroundMapPage.h
     display/CanvasMouseModeEnum.h

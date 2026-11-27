@@ -4,6 +4,7 @@ add_executable(TestBackgroundMap
     TestBackgroundMap.cpp
     ../src/display/BackgroundMapData.cpp
     ../src/display/BackgroundMapData.h
+    ../src/display/HillshadeImage.cpp
     ../src/display/RoadIndex.cpp
     ../src/media/StackBlur.cpp
     ../src/preferences/BackgroundMapPage.cpp

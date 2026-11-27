@@ -5,6 +5,7 @@
 
 #include "../configuration/configuration.h"
 #include "../opengl/OpenGL.h"
+#include "HillshadeImage.h"
 #include "Textures.h"
 
 #include <algorithm>
@@ -55,6 +56,7 @@ BackgroundMapLayer::BackgroundMapLayer(std::function<void()> requestUpdate)
     settings.backgroundMapSoften.registerChangeCallback(m_lifetime, texturesChanged);
     const auto repaint = [this]() { m_requestUpdate(); };
     settings.backgroundMapEnabled.registerChangeCallback(m_lifetime, [this]() {
+        ++m_hillshadeRevision;
         if (m_started && getConfig().canvas.backgroundMapEnabled.get()) {
             if (m_geometry.empty() && !m_mapTask) {
                 reloadMap();
@@ -92,6 +94,9 @@ void BackgroundMapLayer::reloadMap()
     cancel(m_mapTask);
     const auto generation = ++m_mapGeneration;
     m_geometry.clear();
+    m_hillshadeExcludedRooms.clear();
+    m_hillshadeSurfaceRooms.clear();
+    ++m_hillshadeRevision;
     m_geometryDirty = true;
     const auto &settings = getConfig().canvas;
     const auto filename = settings.backgroundMapFile.get();
@@ -119,6 +124,24 @@ void BackgroundMapLayer::reloadMap()
             }
             self->m_mapTask.reset();
             self->m_geometry = std::move(result->data);
+            self->m_hillshadeExcludedRooms.clear();
+            self->m_hillshadeSurfaceRooms.clear();
+            for (const auto &[key, vertices] : self->m_geometry) {
+                if (std::get<0>(key) != 0) {
+                    continue;
+                }
+                for (const auto &vertex : vertices) {
+                    self->m_hillshadeSurfaceRooms.emplace_back(vertex.vertTexCol.x,
+                                                               vertex.vertTexCol.y);
+                    const int texture = vertex.vertTexCol.w & 255;
+                    if (texture < backgroundmap::ROAD_TEXTURE_OFFSET
+                        && HillshadeImage::isExcludedSector(static_cast<RoomTerrainEnum>(texture))) {
+                        self->m_hillshadeExcludedRooms.emplace_back(vertex.vertTexCol.x,
+                                                                    vertex.vertTexCol.y);
+                    }
+                }
+            }
+            ++self->m_hillshadeRevision;
             self->m_geometryDirty = true;
             emit self->sig_log(result->error.isEmpty()
                                    ? QStringLiteral("Background terrain loaded (read-only)")
@@ -285,6 +308,13 @@ void BackgroundMapLayer::render(OpenGL &gl,
             mesh.render(GLRenderState().withBlend(BlendModeEnum::TRANSPARENCY));
         }
     }
+}
+
+bool BackgroundMapLayer::isTerrainVisible() const
+{
+    const auto &settings = getConfig().canvas;
+    return settings.backgroundMapEnabled.get() && settings.backgroundMapOpacity.get() > 0
+           && m_texture && !m_geometry.empty();
 }
 
 void BackgroundMapLayer::cleanupGL(OpenGL &gl)

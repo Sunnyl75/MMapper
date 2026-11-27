@@ -30,6 +30,9 @@ private:
     size_t m_textureGeneration = 0;
     size_t m_shadowGeneration = 0;
     backgroundmap::Geometry m_geometry;
+    std::vector<glm::ivec2> m_hillshadeExcludedRooms;
+    std::vector<glm::ivec2> m_hillshadeSurfaceRooms;
+    size_t m_hillshadeRevision = 0;
     std::vector<QImage> m_images;
     backgroundmap::ShadowGeometry m_shadow;
     std::optional<Map> m_shadowMap;
@@ -49,6 +52,16 @@ public:
     void start();
     // Both rendering and cleanup require the canvas's current GL context.
     void render(OpenGL &gl, int layer, const glm::mat4 &viewProjection, const Map &foreground);
+    NODISCARD size_t hillshadeRevision() const { return m_hillshadeRevision; }
+    NODISCARD const std::vector<glm::ivec2> &hillshadeExcludedRooms() const
+    {
+        return m_hillshadeExcludedRooms;
+    }
+    NODISCARD const std::vector<glm::ivec2> &hillshadeSurfaceRooms() const
+    {
+        return m_hillshadeSurfaceRooms;
+    }
+    NODISCARD bool isTerrainVisible() const;
     void cleanupGL(OpenGL &gl);
 
 private:

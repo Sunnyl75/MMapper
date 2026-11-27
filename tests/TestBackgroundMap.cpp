@@ -3,6 +3,7 @@
 
 #include "../src/configuration/configuration.h"
 #include "../src/display/BackgroundMapData.h"
+#include "../src/display/HillshadeImage.h"
 #include "../src/display/RoadIndex.h"
 #include "../src/global/progresscounter.h"
 #include "../src/preferences/BackgroundMapPage.h"
@@ -15,6 +16,9 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QFile>
+#include <QLabel>
+#include <QLineEdit>
 #include <QSettings>
 #include <QSlider>
 #include <QStandardPaths>
@@ -107,6 +111,10 @@ private slots:
         QVERIFY(!backgroundmap::isChunkVisible({4, 0, 0}, projection));
         // Layer 2 is still in view: projection already handles layer spacing.
         QVERIFY(backgroundmap::isChunkVisible({2, 0, 0}, projection));
+        const auto highView = glm::ortho(-1.f, 65.f, -1.f, 65.f, -4.f, -2.f);
+        QVERIFY(!backgroundmap::isChunkVisible({0, 0, 0}, highView));
+        const auto lowView = glm::ortho(-1.f, 65.f, -1.f, 65.f, 2.f, 4.f);
+        QVERIFY(!backgroundmap::isChunkVisible({0, 0, 0}, lowView));
     }
 
     void tileImagesAreCachedAndSofteningIsOptional()
@@ -139,6 +147,7 @@ private slots:
     {
         auto &canvas = setConfig().canvas;
         canvas.backgroundMapOpacity.set(40);
+        canvas.terrainHillshadeOpacity.set(35);
         ChangeMonitor::Lifetime lifetime;
         int opacityChanges = 0;
         int contentChanges = 0;
@@ -160,7 +169,116 @@ private slots:
         slider->setValue(100);
         QCOMPARE(canvas.backgroundMapOpacity.get(), 100);
         QCOMPARE(opacityChanges, 2);
+        auto *hillshade = page.findChild<QSlider *>("terrainHillshadeOpacity");
+        QVERIFY(hillshade);
+        QCOMPARE(hillshade->value(), 35);
+        hillshade->setValue(75);
+        QCOMPARE(canvas.terrainHillshadeOpacity.get(), 75);
+        auto *black = page.findChild<QSlider *>("hillshadeBlackPoint");
+        auto *white = page.findChild<QSlider *>("hillshadeWhitePoint");
+        QVERIFY(black);
+        QVERIFY(white);
+        QCOMPARE(black->minimum(), 0);
+        QCOMPARE(black->maximum(), 49);
+        QCOMPARE(white->minimum(), 51);
+        QCOMPARE(white->maximum(), 100);
+        black->setValue(12);
+        white->setValue(83);
+        QCOMPARE(black->parentWidget()->findChild<QLabel *>()->text(), QStringLiteral("12%"));
+        QCOMPARE(white->parentWidget()->findChild<QLabel *>()->text(), QStringLiteral("83%"));
+        QCOMPARE(canvas.hillshadeBlackPoint.get(), 12);
+        QCOMPARE(canvas.hillshadeWhitePoint.get(), 83);
+        auto *image = page.findChild<QLineEdit *>("hillshadeImageFile");
+        QVERIFY(image);
+        image->setText(QStringLiteral("  /maps/arda.hillshade.png "));
+        QVERIFY(QMetaObject::invokeMethod(image, "editingFinished"));
+        QCOMPARE(canvas.hillshadeImageFile.get(), QStringLiteral("/maps/arda.hillshade.png"));
         QCOMPARE(contentChanges, 0);
+    }
+
+    void loadsAlignedHillshadeWithoutHeightData()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto filename = directory.filePath("sample.hillshade.png");
+        QImage image(24, 24, QImage::Format_RGBA8888);
+        image.fill(Qt::transparent);
+        image.setPixelColor(0, 0, QColor{0, 0, 0, 100});
+        image.setPixelColor(1, 0, QColor{255, 255, 255, 60});
+        QVERIFY(image.save(filename));
+
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                                 static_cast<void>(HillshadeImage::load(filename)));
+        QFile world(directory.filePath("sample.hillshade.pgw"));
+        QVERIFY(world.open(QIODevice::WriteOnly));
+        world.write("0.5\n0\n0\n-0.5\n-4.75\n3.75\n");
+        world.close();
+
+        const auto hillshade = HillshadeImage::load(filename);
+        QCOMPARE(hillshade.origin().x, -5);
+        QCOMPARE(hillshade.origin().y, -8);
+        const auto &packed = hillshade.pixels();
+        QCOMPARE(packed.size(), QSize(24, 24));
+        QCOMPARE(packed.constScanLine(0)[0], uchar{28});
+        QCOMPARE(packed.constScanLine(0)[1], uchar{188});
+        QCOMPARE(packed.constScanLine(0)[2], uchar{128});
+
+        QVERIFY(world.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        world.write("0.5\n0\n0\n-0.5\n-4.5\n3.75\n");
+        world.close();
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                                 static_cast<void>(HillshadeImage::load(filename)));
+    }
+
+    void hillshadeMaskFadesAroundExcludedRoomsAndTracksBothMaps()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto filename = directory.filePath("sample.png");
+        QImage image(50, 50, QImage::Format_RGBA8888);
+        image.fill(Qt::transparent);
+        QVERIFY(image.save(filename));
+        QFile world(directory.filePath("sample.pgw"));
+        QVERIFY(world.open(QIODevice::WriteOnly));
+        world.write("0.4\n0\n0\n-0.4\n0.2\n19.8\n");
+        world.close();
+        const auto hillshade = HillshadeImage::load(filename);
+
+        ProgressCounter pc;
+        const auto map = Map::fromRooms(pc,
+                                        {room(0, Coordinate{3, 3, 0}, RoomTerrainEnum::CITY),
+                                         room(1, Coordinate{9, 3, 0}, RoomTerrainEnum::INDOORS),
+                                         room(2, Coordinate{3, 9, 0}, RoomTerrainEnum::TUNNEL),
+                                         room(3, Coordinate{9, 9, 0}, RoomTerrainEnum::CAVERN),
+                                         room(4, Coordinate{7, 3, -1}, RoomTerrainEnum::INDOORS),
+                                         room(5, Coordinate{7, 3, 0}, RoomTerrainEnum::FOREST)},
+                                        {})
+                             .modified;
+        const auto mask = hillshade.makeGroundMask(map, {{5, 11}}, {{3, 3}, {15, 6}});
+        QCOMPARE(mask.size(), QSize(21, 21));
+        for (const auto pos : {glm::ivec2{3, 3},
+                               glm::ivec2{9, 3},
+                               glm::ivec2{3, 9},
+                               glm::ivec2{9, 9},
+                               glm::ivec2{5, 11}}) {
+            for (int y = pos.y; y <= pos.y + 1; ++y) {
+                for (int x = pos.x; x <= pos.x + 1; ++x) {
+                    QCOMPARE(mask.pixelColor(x, y).green(), 0);
+                }
+            }
+        }
+        QVERIFY(mask.pixelColor(7, 3).green() > 0);
+        QVERIFY(mask.pixelColor(7, 3).green() < 255);
+        QCOMPARE(mask.pixelColor(15, 6).green(), 255);
+        QCOMPARE(mask.pixelColor(0, 6).green(), 0);
+        QCOMPARE(mask.pixelColor(3, 3).blue(), 255);
+        QCOMPARE(mask.pixelColor(3, 3).alpha(), 255);
+        QCOMPARE(mask.pixelColor(7, 3).blue(), 255);
+        QCOMPARE(mask.pixelColor(7, 3).alpha(), 0);
+        QCOMPARE(mask.pixelColor(15, 6).blue(), 0);
+        QCOMPARE(mask.pixelColor(15, 6).alpha(), 255);
+        QCOMPARE(mask.pixelColor(13, 10).blue(), 0);
+        QCOMPARE(mask.pixelColor(13, 10).alpha(), 0);
     }
 
     void preferencesRoundTripAndClamp()
@@ -176,8 +294,14 @@ private slots:
         config.canvas.backgroundMapOpacity.set(37);
         config.canvas.backgroundMapSoften.set(false);
         config.canvas.backgroundMapShadow.set(false);
+        config.canvas.hillshadeImageFile.set(QStringLiteral("/maps/fitted.png"));
+        config.canvas.terrainHillshadeOpacity.set(51);
+        config.canvas.hillshadeBlackPoint.set(12);
+        config.canvas.hillshadeWhitePoint.set(83);
         config.writeTo(settings);
         config.canvas.backgroundMapFile.set({});
+        config.canvas.hillshadeImageFile.set({});
+        config.canvas.terrainHillshadeOpacity.set(0);
         config.canvas.backgroundMapOpacity.set(0);
         config.readFrom(settings);
         QCOMPARE(config.canvas.backgroundMapFile.get(), QStringLiteral("/maps/background.mm2xml"));
@@ -186,10 +310,20 @@ private slots:
         QVERIFY(config.canvas.backgroundMapEnabled.get());
         QVERIFY(!config.canvas.backgroundMapSoften.get());
         QVERIFY(!config.canvas.backgroundMapShadow.get());
+        QCOMPARE(config.canvas.hillshadeImageFile.get(), QStringLiteral("/maps/fitted.png"));
+        QCOMPARE(config.canvas.terrainHillshadeOpacity.get(), 51);
+        QCOMPARE(config.canvas.hillshadeBlackPoint.get(), 12);
+        QCOMPARE(config.canvas.hillshadeWhitePoint.get(), 83);
+        settings.remove("Canvas/HILLSHADE_IMAGE_FILE");
+        settings.setValue("Canvas/TERRAIN_HILLSHADE_OPACITY", -1);
+        settings.setValue("Canvas/HILLSHADE_WHITE_POINT", 30);
         settings.setValue("Canvas/BACKGROUND_MAP_OPACITY", 300);
         settings.setValue("Canvas/BACKGROUND_MAP_TILESET", "invalid");
         config.readFrom(settings);
         QCOMPARE(config.canvas.backgroundMapOpacity.get(), 100);
+        QVERIFY(config.canvas.hillshadeImageFile.get().isEmpty());
+        QCOMPARE(config.canvas.terrainHillshadeOpacity.get(), 0);
+        QCOMPARE(config.canvas.hillshadeWhitePoint.get(), 51);
         QCOMPARE(config.canvas.backgroundMapTileset.get(), QStringLiteral("builtin"));
     }
 };

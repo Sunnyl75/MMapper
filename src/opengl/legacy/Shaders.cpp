@@ -41,6 +41,7 @@ FontShader::~FontShader() = default;
 PointShader::~PointShader() = default;
 BlitShader::~BlitShader() = default;
 FullScreenShader::~FullScreenShader() = default;
+HillshadeImageShader::~HillshadeImageShader() = default;
 AtmosphereShader::~AtmosphereShader() = default;
 TimeOfDayShader::~TimeOfDayShader() = default;
 ParticleSimulationShader::~ParticleSimulationShader() = default;
@@ -82,6 +83,7 @@ void ShaderPrograms::resetAll()
     m_point.reset();
     m_blit.reset();
     m_fullscreen.reset();
+    m_hillshadeImage.reset();
     m_atmosphere.reset();
     m_timeOfDay.reset();
     m_particleSimulation.reset();
@@ -169,6 +171,11 @@ const std::shared_ptr<BlitShader> &ShaderPrograms::getBlitShader()
 const std::shared_ptr<FullScreenShader> &ShaderPrograms::getFullScreenShader()
 {
     return getInitialized<FullScreenShader>(m_fullscreen, getFunctions(), "fullscreen");
+}
+
+const std::shared_ptr<HillshadeImageShader> &ShaderPrograms::getHillshadeImageShader()
+{
+    return getInitialized<HillshadeImageShader>(m_hillshadeImage, getFunctions(), "hillshade-image");
 }
 
 const std::shared_ptr<AtmosphereShader> &ShaderPrograms::getAtmosphereShader()

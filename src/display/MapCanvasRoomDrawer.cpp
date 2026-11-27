@@ -1004,7 +1004,9 @@ LayerMeshes LayerMeshesIntermediate::getLayerMeshes(OpenGL &gl) const
     return lm;
 }
 
-void LayerMeshes::render(const int thisLayer, const int focusedLayer)
+void LayerMeshes::render(const int thisLayer,
+                         const int focusedLayer,
+                         const std::function<void()> &afterGround)
 {
     // Disable texturing for this layer. We want to draw
     // all of the squares in white (using layer boost quads),
@@ -1041,6 +1043,10 @@ void LayerMeshes::render(const int thisLayer, const int focusedLayer)
         } else {
             terrain.render(less_blended.withColor(color));
         }
+    }
+
+    if (afterGround) {
+        afterGround();
     }
 
     // REVISIT: move trails to their own batch also colored by the tint?

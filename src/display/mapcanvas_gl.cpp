@@ -24,6 +24,7 @@
 #include "../opengl/legacy/VBO.h"
 #include "../src/global/SendToUser.h"
 #include "Connections.h"
+#include "HillshadeImage.h"
 #include "MapCanvasConfig.h"
 #include "MapCanvasData.h"
 #include "MapCanvasRoomDrawer.h"
@@ -653,6 +654,43 @@ void MapCanvas::applyPendingGLWork()
     }
 }
 
+void MapCanvas::updateHillshade()
+{
+    const auto &settings = getConfig().canvas;
+    const auto file = settings.hillshadeImageFile.get();
+    const auto revision = settings.backgroundMapReload.get();
+    if (file != m_hillshadeFile || revision != m_hillshadeFileRevision) {
+        m_hillshadeFile = file;
+        m_hillshadeFileRevision = revision;
+        m_hillshadeImage.reset();
+        m_hillshadeMask = {};
+        if (!file.isEmpty()) {
+            try {
+                m_hillshadeImage = std::make_shared<HillshadeImage>(HillshadeImage::load(file));
+            } catch (const std::exception &error) {
+                emit sig_log(QStringLiteral("Hillshade"), QString::fromUtf8(error.what()));
+            }
+        }
+    }
+    if (!m_hillshadeImage) {
+        return;
+    }
+    const auto foreground = m_data.getCurrentMap();
+    const auto backgroundRevision = m_backgroundMap.hillshadeRevision();
+    if (m_hillshadeMask.isNull() || !m_hillshadeForeground
+        || !m_hillshadeForeground->isSamePointer(foreground)
+        || backgroundRevision != m_hillshadeBackgroundRevision) {
+        const std::vector<glm::ivec2> none;
+        const bool backgroundEnabled = settings.backgroundMapEnabled.get();
+        m_hillshadeMask = m_hillshadeImage->makeGroundMask(
+            foreground,
+            backgroundEnabled ? m_backgroundMap.hillshadeExcludedRooms() : none,
+            backgroundEnabled ? m_backgroundMap.hillshadeSurfaceRooms() : none);
+        m_hillshadeForeground = foreground;
+        m_hillshadeBackgroundRevision = backgroundRevision;
+    }
+}
+
 void MapCanvas::actuallyPaintGL()
 {
     // DECL_TIMER(t, __FUNCTION__);
@@ -685,6 +723,7 @@ void MapCanvas::actuallyPaintGL()
 
             if (m_data.isEmpty()) {
                 m_backgroundMap.render(gl, getCurrentLayer(), getViewProj(), m_data.getCurrentMap());
+                paintHillshadeLayer();
                 getGLFont().renderTextCentered("No map loaded");
             } else {
                 // Update animation state
@@ -1126,6 +1165,27 @@ float MapCanvas::configuredRenderScale()
     return std::clamp(static_cast<float>(getConfig().canvas.renderScale.get()) / 100.f, 0.25f, 1.f);
 }
 
+void MapCanvas::paintHillshadeLayer()
+{
+    const auto &settings = getConfig().canvas;
+    if (getCurrentLayer() != 0 || settings.terrainHillshadeOpacity.get() <= 0) {
+        return;
+    }
+    updateHillshade();
+    if (!m_hillshadeImage || m_hillshadeMask.isNull()) {
+        return;
+    }
+    const float opacity = static_cast<float>(settings.terrainHillshadeOpacity.get()) / 100.f;
+    const auto levels = glm::vec2{static_cast<float>(settings.hillshadeBlackPoint.get()),
+                                  static_cast<float>(settings.hillshadeWhitePoint.get())}
+                        / 100.f;
+    auto &funcs = deref(getOpenGL().getSharedFunctions(Badge<MapCanvas>{}));
+    funcs.setHillshadeTextures(m_hillshadeImage->pixels(), m_hillshadeMask);
+    const auto projection = glm::translate(getViewProj(),
+                                           glm::vec3{m_hillshadeImage->origin(), 0.f});
+    funcs.renderHillshadeLayer(projection, opacity, levels, m_backgroundMap.isTerrainVisible());
+}
+
 void MapCanvas::renderMapBatches()
 {
     std::optional<MapBatches> &mapBatches = m_batches.mapBatches;
@@ -1146,36 +1206,41 @@ void MapCanvas::renderMapBatches()
 
     BatchedMeshes &batchedMeshes = batches.batchedMeshes;
 
-    const auto drawLayer =
-        [&batches, &batchedMeshes, wantExtraDetail, wantDoorNames](const int thisLayer,
-                                                                   const int currentLayer) {
-            const auto it_mesh = batchedMeshes.find(thisLayer);
-            if (it_mesh != batchedMeshes.end()) {
-                LayerMeshes &meshes = it_mesh->second;
+    const std::function<void()> hillshadeLayer = [this]() { paintHillshadeLayer(); };
+    const auto drawLayer = [&batches,
+                            &batchedMeshes,
+                            &hillshadeLayer,
+                            wantExtraDetail,
+                            wantDoorNames](const int thisLayer, const int currentLayer) {
+        const auto it_mesh = batchedMeshes.find(thisLayer);
+        if (it_mesh != batchedMeshes.end()) {
+            LayerMeshes &meshes = it_mesh->second;
+            meshes.render(thisLayer,
+                          currentLayer,
+                          thisLayer == currentLayer ? hillshadeLayer : std::function<void()>{});
+        }
+
+        if (wantExtraDetail) {
+            BatchedConnectionMeshes &connectionMeshes = batches.connectionMeshes;
+            const auto it_conn = connectionMeshes.find(thisLayer);
+            if (it_conn != connectionMeshes.end()) {
+                ConnectionMeshes &meshes = it_conn->second;
                 meshes.render(thisLayer, currentLayer);
             }
 
-            if (wantExtraDetail) {
-                BatchedConnectionMeshes &connectionMeshes = batches.connectionMeshes;
-                const auto it_conn = connectionMeshes.find(thisLayer);
-                if (it_conn != connectionMeshes.end()) {
-                    ConnectionMeshes &meshes = it_conn->second;
-                    meshes.render(thisLayer, currentLayer);
-                }
-
-                // NOTE: This can display room names in lower layers, but the text
-                // isn't currently drawn with an appropriate Z-offset, so it doesn't
-                // stay aligned to its actual layer when you switch view layers.
-                if (wantDoorNames && thisLayer == currentLayer) {
-                    BatchedRoomNames &roomNameBatches = batches.roomNameBatches;
-                    const auto it_name = roomNameBatches.find(thisLayer);
-                    if (it_name != roomNameBatches.end()) {
-                        auto &roomNameBatch = it_name->second;
-                        roomNameBatch.render(GLRenderState());
-                    }
+            // NOTE: This can display room names in lower layers, but the text
+            // isn't currently drawn with an appropriate Z-offset, so it doesn't
+            // stay aligned to its actual layer when you switch view layers.
+            if (wantDoorNames && thisLayer == currentLayer) {
+                BatchedRoomNames &roomNameBatches = batches.roomNameBatches;
+                const auto it_name = roomNameBatches.find(thisLayer);
+                if (it_name != roomNameBatches.end()) {
+                    auto &roomNameBatch = it_name->second;
+                    roomNameBatch.render(GLRenderState());
                 }
             }
-        };
+        }
+    };
 
     const auto fadeBackground = [&gl, &settings]() {
         auto bgColor = Color{settings.backgroundColor.getColor(), 0.5f};
@@ -1200,10 +1265,12 @@ void MapCanvas::renderMapBatches()
             drawBackground();
         } else if (thisLayer > currentLayer && !backgroundDrawn) {
             drawBackground();
+            paintHillshadeLayer();
         }
         drawLayer(thisLayer, currentLayer);
     }
     if (!backgroundDrawn) {
         drawBackground();
+        paintHillshadeLayer();
     }
 }

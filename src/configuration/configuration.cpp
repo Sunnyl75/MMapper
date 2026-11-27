@@ -685,6 +685,11 @@ void Configuration::CanvasSettings::read(const QSettings &conf)
     backgroundMapOpacity.set(std::clamp(conf.value("BACKGROUND_MAP_OPACITY", 40).toInt(), 0, 100));
     backgroundMapSoften.set(conf.value("BACKGROUND_MAP_SOFTEN", true).toBool());
     backgroundMapShadow.set(conf.value("BACKGROUND_MAP_SHADOW", true).toBool());
+    hillshadeImageFile.set(conf.value("HILLSHADE_IMAGE_FILE").toString());
+    terrainHillshadeOpacity.set(
+        std::clamp(conf.value("TERRAIN_HILLSHADE_OPACITY", 35).toInt(), 0, 100));
+    hillshadeBlackPoint.set(std::clamp(conf.value("HILLSHADE_BLACK_POINT", 0).toInt(), 0, 49));
+    hillshadeWhitePoint.set(std::clamp(conf.value("HILLSHADE_WHITE_POINT", 100).toInt(), 51, 100));
     // REVISIT: Consider just using the "current" value of the named color object,
     // since we can assume they're initialized before the values are read.
     const auto lookupColor = [&conf](const char *const key, std::string_view def) {
@@ -919,6 +924,10 @@ void Configuration::CanvasSettings::write(QSettings &conf) const
     conf.setValue("BACKGROUND_MAP_OPACITY", std::clamp(backgroundMapOpacity.get(), 0, 100));
     conf.setValue("BACKGROUND_MAP_SOFTEN", backgroundMapSoften.get());
     conf.setValue("BACKGROUND_MAP_SHADOW", backgroundMapShadow.get());
+    conf.setValue("HILLSHADE_IMAGE_FILE", hillshadeImageFile.get());
+    conf.setValue("TERRAIN_HILLSHADE_OPACITY", std::clamp(terrainHillshadeOpacity.get(), 0, 100));
+    conf.setValue("HILLSHADE_BLACK_POINT", hillshadeBlackPoint.get());
+    conf.setValue("HILLSHADE_WHITE_POINT", hillshadeWhitePoint.get());
     conf.setValue(KEY_RESOURCES_DIRECTORY, resourcesDirectory);
     conf.setValue(KEY_MAP_FONT_FAMILY, mapFontFamily.get());
     conf.setValue(KEY_MAP_FONT_SIZE, mapFontPointSize.get());

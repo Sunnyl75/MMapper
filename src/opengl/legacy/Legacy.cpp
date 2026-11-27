@@ -32,9 +32,11 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QImage>
 #include <QMessageLogContext>
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
+#include <QOpenGLPixelTransferOptions>
 #include <QOpenGLTexture>
 
 namespace Legacy {
@@ -374,6 +376,73 @@ Functions::~Functions()
     cleanup();
 }
 
+void Functions::setHillshadeTextures(const QImage &image, const QImage &mask)
+{
+    if (image.cacheKey() != m_hillshadeImageKey) {
+        m_hillshadeImageKey = image.cacheKey();
+        m_hillshadeImageTexture.reset();
+        GLint maxTextureSize = 0;
+        Base::glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+        if (image.width() > maxTextureSize || image.height() > maxTextureSize
+            || mask.width() > maxTextureSize || mask.height() > maxTextureSize) {
+            qWarning() << "Hillshade exceeds this GPU's texture size limit";
+            return;
+        }
+
+        auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
+        texture->setFormat(QOpenGLTexture::R8_UNorm);
+        texture->setSize(image.width(), image.height());
+        texture->setWrapMode(QOpenGLTexture::ClampToEdge);
+        texture->setMinMagFilters(QOpenGLTexture::LinearMipMapLinear, QOpenGLTexture::Linear);
+        texture->setMipLevels(texture->maximumMipLevels());
+        texture->setAutoMipMapGenerationEnabled(false);
+        texture->allocateStorage(QOpenGLTexture::Red, QOpenGLTexture::UInt8);
+        QOpenGLPixelTransferOptions unpack;
+        unpack.setAlignment(4);
+        texture->setData(QOpenGLTexture::Red, QOpenGLTexture::UInt8, image.constBits(), &unpack);
+        texture->generateMipMaps();
+        m_hillshadeImageTexture = std::move(texture);
+    }
+
+    if (m_hillshadeImageTexture && mask.cacheKey() != m_hillshadeMaskKey) {
+        m_hillshadeMaskKey = mask.cacheKey();
+        auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
+        texture->setFormat(QOpenGLTexture::RGBA8_UNorm);
+        texture->setSize(mask.width(), mask.height());
+        texture->setMinMagFilters(QOpenGLTexture::Nearest, QOpenGLTexture::Nearest);
+        texture->setWrapMode(QOpenGLTexture::ClampToEdge);
+        texture->setMipLevels(1);
+        texture->allocateStorage(QOpenGLTexture::RGBA, QOpenGLTexture::UInt8);
+        texture->setData(QOpenGLTexture::RGBA, QOpenGLTexture::UInt8, mask.constBits());
+        m_hillshadeMaskTexture = std::move(texture);
+    }
+}
+
+void Functions::renderHillshadeLayer(const glm::mat4 &projection,
+                                     const float opacity,
+                                     const glm::vec2 levels,
+                                     const bool background)
+{
+    if (!m_hillshadeImageTexture || !m_hillshadeMaskTexture) {
+        return;
+    }
+
+    // GL_ACTIVE_TEXTURE returns a GL_TEXTURE0-based enum, not a texture unit index.
+    GLint previousUnit = GL_TEXTURE0;
+    Base::glGetIntegerv(GL_ACTIVE_TEXTURE, &previousUnit);
+    bindActiveTexture_internal(GL_TEXTURE0 + HILLSHADE_MASK_TEXTURE_UNIT,
+                               GL_TEXTURE_2D,
+                               m_hillshadeMaskTexture->textureId());
+    bindActiveTexture_internal(GL_TEXTURE0 + HILLSHADE_IMAGE_TEXTURE_UNIT,
+                               GL_TEXTURE_2D,
+                               m_hillshadeImageTexture->textureId());
+    Base::glActiveTexture(static_cast<GLenum>(previousUnit));
+
+    const auto &shader = getShaderPrograms().getHillshadeImageShader();
+    shader->configure(projection, glm::vec4{opacity, levels.x, levels.y, background ? 1.f : 0.f});
+    renderFullScreenTriangle(shader, GLRenderState().withBlend(BlendModeEnum::TRANSPARENCY));
+}
+
 /// <ul>
 /// <li>Resets the Wrapped GL's cached copies of (compiled) shaders given out
 /// to new meshes. This <em>does NOT</em> expire the shaders belonging to old
@@ -402,6 +471,10 @@ void Functions::cleanup()
     getStaticVbos().resetAll();
     getTexLookup().clear();
     m_fbo.reset();
+    m_hillshadeMaskTexture.reset();
+    m_hillshadeImageTexture.reset();
+    m_hillshadeMaskKey = 0;
+    m_hillshadeImageKey = 0;
 }
 
 ShaderPrograms &Functions::getShaderPrograms()

@@ -186,6 +186,31 @@ private:
     }
 };
 
+struct NODISCARD HillshadeImageShader final : public AbstractShaderProgram
+{
+    glm::mat4 m_projection{1.f};
+    glm::vec4 m_options{0.f};
+
+public:
+    using AbstractShaderProgram::AbstractShaderProgram;
+
+    ~HillshadeImageShader() final;
+    void configure(const glm::mat4 &projection, const glm::vec4 options)
+    {
+        m_projection = projection;
+        m_options = options;
+    }
+
+private:
+    void virt_setUniforms(const glm::mat4 &, const GLRenderState::Uniforms &) final
+    {
+        setMatrix("uMVP", m_projection);
+        setTexture("uHillshadeImage", Functions::HILLSHADE_IMAGE_TEXTURE_UNIT);
+        setTexture("uGroundTiles", Functions::HILLSHADE_MASK_TEXTURE_UNIT);
+        setUniform4fv(getUniformLocation("uOptions"), 1, &m_options.x);
+    }
+};
+
 struct NODISCARD AtmosphereShader final : public AbstractShaderProgram
 {
 public:
@@ -262,6 +287,7 @@ private:
     std::shared_ptr<PointShader> m_point;
     std::shared_ptr<BlitShader> m_blit;
     std::shared_ptr<FullScreenShader> m_fullscreen;
+    std::shared_ptr<HillshadeImageShader> m_hillshadeImage;
     std::shared_ptr<AtmosphereShader> m_atmosphere;
     std::shared_ptr<TimeOfDayShader> m_timeOfDay;
     std::shared_ptr<ParticleSimulationShader> m_particleSimulation;
@@ -300,6 +326,7 @@ public:
     NODISCARD const std::shared_ptr<PointShader> &getPointShader();
     NODISCARD const std::shared_ptr<BlitShader> &getBlitShader();
     NODISCARD const std::shared_ptr<FullScreenShader> &getFullScreenShader();
+    NODISCARD const std::shared_ptr<HillshadeImageShader> &getHillshadeImageShader();
     NODISCARD const std::shared_ptr<AtmosphereShader> &getAtmosphereShader();
     NODISCARD const std::shared_ptr<TimeOfDayShader> &getTimeOfDayShader();
     NODISCARD const std::shared_ptr<ParticleSimulationShader> &getParticleSimulationShader();
