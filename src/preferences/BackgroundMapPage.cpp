@@ -105,7 +105,8 @@ BackgroundMapPage::BackgroundMapPage(QWidget *parent)
     m_hillshadeFile = new QLineEdit(hillshadeFileRow);
     m_hillshadeFile->setObjectName(QStringLiteral("hillshadeImageFile"));
     m_hillshadeFile->setPlaceholderText(tr("Choose an aligned hillshade PNG"));
-    m_hillshadeFile->setToolTip(tr("Keep the matching .pgw alignment file beside the PNG."));
+    m_hillshadeFile->setToolTip(tr(
+        "Use an aligned PNG. For images without embedded alignment, keep the matching .pgw file beside it."));
     hillshadeFileLayout->addWidget(m_hillshadeFile, 1);
 #ifndef Q_OS_WASM
     auto *hillshadeBrowse = new QPushButton(tr("Browse…"), hillshadeFileRow);

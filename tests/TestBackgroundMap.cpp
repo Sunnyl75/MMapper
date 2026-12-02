@@ -228,6 +228,24 @@ private slots:
         world.close();
         QVERIFY_THROWS_EXCEPTION(std::runtime_error,
                                  static_cast<void>(HillshadeImage::load(filename)));
+
+        QVERIFY(world.remove());
+        image.setText(QStringLiteral("MUME geotransform"), QStringLiteral("-5,0.5,0,4,0,-0.5"));
+        QVERIFY(image.save(filename));
+        const auto embedded = HillshadeImage::load(filename);
+        QCOMPARE(embedded.origin().x, hillshade.origin().x);
+        QCOMPARE(embedded.origin().y, hillshade.origin().y);
+        QCOMPARE(embedded.pixels(), hillshade.pixels());
+
+        QVERIFY(world.open(QIODevice::WriteOnly));
+        world.write("0.5\n0\n0\n-0.5\n-2.75\n3.75\n");
+        world.close();
+        QCOMPARE(HillshadeImage::load(filename).origin().x, -5);
+
+        image.setText(QStringLiteral("MUME geotransform"), QStringLiteral("-5,0.5,0,4,0,0.5"));
+        QVERIFY(image.save(filename));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                                 static_cast<void>(HillshadeImage::load(filename)));
     }
 
     void hillshadeMaskFadesAroundExcludedRoomsAndTracksBothMaps()

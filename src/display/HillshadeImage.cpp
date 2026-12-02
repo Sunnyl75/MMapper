@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QStringList>
 
 namespace {
 struct Bounds final
@@ -23,37 +24,56 @@ struct Bounds final
     glm::ivec2 roomCount;
 };
 
-NODISCARD Bounds loadBounds(const QString &imagePath, const QSize size)
+NODISCARD std::array<double, 6> parseTransform(const QStringList &fields)
 {
-    const QFileInfo imageFile(imagePath);
-    QFile world(imageFile.absolutePath() + '/' + imageFile.completeBaseName()
-                + QStringLiteral(".pgw"));
-    if (!world.open(QIODevice::ReadOnly)) {
-        throw std::runtime_error("Keep the matching .pgw alignment file next to the hillshade PNG");
-    }
-    const auto fields = world.read(1024).simplified().split(' ');
-    if (fields.size() != 6 || !world.atEnd()) {
-        throw std::runtime_error("Expected six numbers in the hillshade .pgw alignment file");
+    if (fields.size() != 6) {
+        throw std::runtime_error("Expected six numbers in the hillshade alignment");
     }
     std::array<double, 6> transform{};
     for (qsizetype i = 0; i < fields.size(); ++i) {
         bool ok = false;
         const double value = fields[i].toDouble(&ok);
         if (!ok || !std::isfinite(value)) {
-            throw std::runtime_error("Invalid number in the hillshade .pgw alignment file");
+            throw std::runtime_error("Invalid number in the hillshade alignment");
         }
         transform[static_cast<size_t>(i)] = value;
     }
+    return transform;
+}
 
-    const auto [dx, rotationY, rotationX, dy, firstX, firstY] = transform;
+NODISCARD std::array<double, 6> loadTransform(const QString &imagePath, const QImage &image)
+{
+    const auto embedded = image.text(QStringLiteral("MUME geotransform"));
+    if (!embedded.isEmpty()) {
+        return parseTransform(embedded.split(','));
+    }
+
+    const QFileInfo imageFile(imagePath);
+    QFile world(imageFile.absolutePath() + '/' + imageFile.completeBaseName()
+                + QStringLiteral(".pgw"));
+    if (!world.open(QIODevice::ReadOnly)) {
+        throw std::runtime_error(
+            "Hillshade PNG has no embedded alignment. Keep its matching .pgw file beside it.");
+    }
+    const auto contents = world.read(1024);
+    if (!world.atEnd()) {
+        throw std::runtime_error("Hillshade .pgw alignment file is too large");
+    }
+    const auto [dx, rotationY, rotationX, dy, firstX, firstY] = parseTransform(
+        QString::fromLatin1(contents).simplified().split(' '));
+    // The world file uses a pixel centre, while the embedded transform uses the image corner.
+    return {firstX - dx * .5, dx, rotationX, firstY - dy * .5, rotationY, dy};
+}
+
+NODISCARD Bounds loadBounds(const QString &imagePath, const QImage &image)
+{
+    const auto [west, dx, rotationX, north, rotationY, dy] = loadTransform(imagePath, image);
     constexpr double epsilon = 1.e-6;
     if (dx <= 0. || dy >= 0. || std::abs(rotationX) > epsilon || std::abs(rotationY) > epsilon) {
         throw std::runtime_error("Hillshade alignment must be north-up in MMapper room coordinates");
     }
-    const double west = firstX - dx * .5;
-    const double north = firstY - dy * .5;
-    const double east = west + dx * size.width();
-    const double south = north + dy * size.height();
+    const double east = west + dx * image.width();
+    const double south = north + dy * image.height();
     const auto roomEdge = [epsilon](const double edge) {
         const double rounded = std::round(edge);
         if (!std::isfinite(rounded) || std::abs(rounded) > 1000000.
@@ -86,11 +106,11 @@ HillshadeImage HillshadeImage::load(const QString &path)
         || static_cast<qint64>(size.width()) * size.height() > 32 * 1024 * 1024) {
         throw std::runtime_error("Could not read the hillshade PNG or its dimensions are too large");
     }
-    const auto bounds = loadBounds(path, size);
     const auto source = reader.read();
     if (source.size() != size || !source.hasAlphaChannel()) {
         throw std::runtime_error("Expected a hillshade PNG with an alpha channel");
     }
+    const auto bounds = loadBounds(path, source);
     const auto rgba = source.convertToFormat(QImage::Format_RGBA8888);
     QImage packed(size, QImage::Format_Grayscale8);
     if (rgba.isNull() || packed.isNull()) {
