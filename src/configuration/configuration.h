@@ -184,6 +184,7 @@ public:
                                                   QStringLiteral("builtin")};
         NamedConfig<QString> backgroundMapTilesDirectory{"BACKGROUND_MAP_TILES_DIRECTORY", {}};
         NamedConfig<int> backgroundMapOpacity{"BACKGROUND_MAP_OPACITY", 40};
+        NamedConfig<QColor> backgroundMapColor{"BACKGROUND_MAP_COLOR", QColor(Qt::black)};
         NamedConfig<bool> backgroundMapSoften{"BACKGROUND_MAP_SOFTEN", true};
         NamedConfig<bool> backgroundMapShadow{"BACKGROUND_MAP_SHADOW", true};
         NamedConfig<QString> hillshadeImageFile{"HILLSHADE_IMAGE_FILE", {}};

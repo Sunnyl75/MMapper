@@ -683,6 +683,12 @@ void Configuration::CanvasSettings::read(const QSettings &conf)
     backgroundMapTileset.set(tileset);
     backgroundMapTilesDirectory.set(conf.value("BACKGROUND_MAP_TILES_DIRECTORY").toString());
     backgroundMapOpacity.set(std::clamp(conf.value("BACKGROUND_MAP_OPACITY", 40).toInt(), 0, 100));
+    QColor mapColor(conf.value("BACKGROUND_MAP_COLOR").toString());
+    if (!mapColor.isValid()) {
+        mapColor = Qt::black;
+    }
+    mapColor.setAlpha(255);
+    backgroundMapColor.set(mapColor);
     backgroundMapSoften.set(conf.value("BACKGROUND_MAP_SOFTEN", true).toBool());
     backgroundMapShadow.set(conf.value("BACKGROUND_MAP_SHADOW", true).toBool());
     hillshadeImageFile.set(conf.value("HILLSHADE_IMAGE_FILE").toString());
@@ -922,6 +928,7 @@ void Configuration::CanvasSettings::write(QSettings &conf) const
     conf.setValue("BACKGROUND_MAP_TILESET", backgroundMapTileset.get());
     conf.setValue("BACKGROUND_MAP_TILES_DIRECTORY", backgroundMapTilesDirectory.get());
     conf.setValue("BACKGROUND_MAP_OPACITY", std::clamp(backgroundMapOpacity.get(), 0, 100));
+    conf.setValue("BACKGROUND_MAP_COLOR", backgroundMapColor.get().name());
     conf.setValue("BACKGROUND_MAP_SOFTEN", backgroundMapSoften.get());
     conf.setValue("BACKGROUND_MAP_SHADOW", backgroundMapShadow.get());
     conf.setValue("HILLSHADE_IMAGE_FILE", hillshadeImageFile.get());

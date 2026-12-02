@@ -70,6 +70,7 @@ BackgroundMapLayer::BackgroundMapLayer(std::function<void()> requestUpdate)
         m_requestUpdate();
     });
     settings.backgroundMapOpacity.registerChangeCallback(m_lifetime, repaint);
+    settings.backgroundMapColor.registerChangeCallback(m_lifetime, repaint);
     settings.backgroundMapShadow.registerChangeCallback(m_lifetime, repaint);
 }
 
@@ -316,7 +317,7 @@ bool BackgroundMapLayer::isTerrainVisible() const
 {
     const auto &settings = getConfig().canvas;
     return settings.backgroundMapEnabled.get() && settings.backgroundMapOpacity.get() > 0
-           && m_texture && !m_geometry.empty();
+           && !m_images.empty() && !m_geometry.empty();
 }
 
 void BackgroundMapLayer::cleanupGL(OpenGL &gl)

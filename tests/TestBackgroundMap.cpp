@@ -305,11 +305,15 @@ private slots:
         QVERIFY(directory.isValid());
         QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
         auto &config = setConfig();
+        config.readFrom(settings);
+        QCOMPARE(config.canvas.backgroundMapColor.get(), QColor(Qt::black));
+        const auto normalColor = config.canvas.backgroundColor.getColor().getQColor();
         config.canvas.backgroundMapEnabled.set(true);
         config.canvas.backgroundMapFile.set(QStringLiteral("/maps/background.mm2xml"));
         config.canvas.backgroundMapTileset.set(QStringLiteral("custom"));
         config.canvas.backgroundMapTilesDirectory.set(QStringLiteral("/tiles/background"));
         config.canvas.backgroundMapOpacity.set(37);
+        config.canvas.backgroundMapColor.set(QColor(QStringLiteral("#123456")));
         config.canvas.backgroundMapSoften.set(false);
         config.canvas.backgroundMapShadow.set(false);
         config.canvas.hillshadeImageFile.set(QStringLiteral("/maps/fitted.png"));
@@ -321,10 +325,13 @@ private slots:
         config.canvas.hillshadeImageFile.set({});
         config.canvas.terrainHillshadeOpacity.set(0);
         config.canvas.backgroundMapOpacity.set(0);
+        config.canvas.backgroundMapColor.set(Qt::black);
         config.readFrom(settings);
         QCOMPARE(config.canvas.backgroundMapFile.get(), QStringLiteral("/maps/background.mm2xml"));
         QCOMPARE(config.canvas.backgroundMapTileset.get(), QStringLiteral("custom"));
         QCOMPARE(config.canvas.backgroundMapOpacity.get(), 37);
+        QCOMPARE(config.canvas.backgroundMapColor.get(), QColor(QStringLiteral("#123456")));
+        QCOMPARE(config.canvas.backgroundColor.getColor().getQColor(), normalColor);
         QVERIFY(config.canvas.backgroundMapEnabled.get());
         QVERIFY(!config.canvas.backgroundMapSoften.get());
         QVERIFY(!config.canvas.backgroundMapShadow.get());
@@ -337,11 +344,13 @@ private slots:
         settings.setValue("Canvas/HILLSHADE_WHITE_POINT", 30);
         settings.setValue("Canvas/BACKGROUND_MAP_OPACITY", 300);
         settings.setValue("Canvas/BACKGROUND_MAP_TILESET", "invalid");
+        settings.setValue("Canvas/BACKGROUND_MAP_COLOR", "invalid");
         config.readFrom(settings);
         QCOMPARE(config.canvas.backgroundMapOpacity.get(), 100);
         QVERIFY(config.canvas.hillshadeImageFile.get().isEmpty());
         QCOMPARE(config.canvas.terrainHillshadeOpacity.get(), 0);
         QCOMPARE(config.canvas.hillshadeWhitePoint.get(), 51);
+        QCOMPARE(config.canvas.backgroundMapColor.get(), QColor(Qt::black));
         QCOMPARE(config.canvas.backgroundMapTileset.get(), QStringLiteral("builtin"));
     }
 };

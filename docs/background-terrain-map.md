@@ -38,6 +38,10 @@ uniform, without reading files, decoding images, rebuilding geometry, or uploadi
 textures. At 0% neither the background nor its foreground shadow is drawn.
 Disable Show background map to retain the cache while hiding it.
 
+The canvas is black by default while the background map is displayed. Change
+**Canvas colour** on the Background Map page to use a different colour. Hiding
+the background or setting its opacity to 0% restores the normal canvas colour.
+
 Softening reuses the existing portable image blur on the small cached tile
 textures. It softens artwork detail; it is not a full-screen blur across terrain
 boundaries. The optional shadow is a diffuse skirt along exposed foreground

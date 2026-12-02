@@ -691,6 +691,13 @@ void MapCanvas::updateHillshade()
     }
 }
 
+Color MapCanvas::getCanvasBackgroundColor() const
+{
+    const auto &settings = getConfig().canvas;
+    return m_backgroundMap.isTerrainVisible() ? Color{settings.backgroundMapColor.get()}
+                                              : settings.backgroundColor.getColor();
+}
+
 void MapCanvas::actuallyPaintGL()
 {
     // DECL_TIMER(t, __FUNCTION__);
@@ -719,7 +726,7 @@ void MapCanvas::actuallyPaintGL()
         } releaseGuard{gl};
 
         try {
-            gl.clear(Color{getConfig().canvas.backgroundColor});
+            gl.clear(getCanvasBackgroundColor());
 
             if (m_data.isEmpty()) {
                 m_backgroundMap.render(gl, getCurrentLayer(), getViewProj(), m_data.getCurrentMap());
@@ -1242,8 +1249,8 @@ void MapCanvas::renderMapBatches()
         }
     };
 
-    const auto fadeBackground = [&gl, &settings]() {
-        auto bgColor = Color{settings.backgroundColor.getColor(), 0.5f};
+    const auto fadeBackground = [this, &gl]() {
+        auto bgColor = Color{getCanvasBackgroundColor(), 0.5f};
 
         const auto blendedWithBackground
             = GLRenderState().withBlend(BlendModeEnum::TRANSPARENCY).withColor(bgColor);
