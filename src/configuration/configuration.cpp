@@ -693,7 +693,9 @@ void Configuration::CanvasSettings::read(const QSettings &conf)
     backgroundMapShadow.set(conf.value("BACKGROUND_MAP_SHADOW", true).toBool());
     hillshadeImageFile.set(conf.value("HILLSHADE_IMAGE_FILE").toString());
     terrainHillshadeOpacity.set(
-        std::clamp(conf.value("TERRAIN_HILLSHADE_OPACITY", 35).toInt(), 0, 100));
+        std::clamp(conf.value("TERRAIN_HILLSHADE_OPACITY", DEFAULT_HILLSHADE_OPACITY).toInt(),
+                   0,
+                   100));
     hillshadeBlackPoint.set(std::clamp(conf.value("HILLSHADE_BLACK_POINT", 0).toInt(), 0, 49));
     hillshadeWhitePoint.set(std::clamp(conf.value("HILLSHADE_WHITE_POINT", 100).toInt(), 51, 100));
     // REVISIT: Consider just using the "current" value of the named color object,

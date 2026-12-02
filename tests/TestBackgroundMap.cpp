@@ -306,6 +306,9 @@ private slots:
         QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
         auto &config = setConfig();
         config.readFrom(settings);
+        QCOMPARE(config.canvas.terrainHillshadeOpacity.get(), 70);
+        QCOMPARE(config.canvas.hillshadeBlackPoint.get(), 0);
+        QCOMPARE(config.canvas.hillshadeWhitePoint.get(), 100);
         QCOMPARE(config.canvas.backgroundMapColor.get(), QColor(Qt::black));
         const auto normalColor = config.canvas.backgroundColor.getColor().getQColor();
         config.canvas.backgroundMapEnabled.set(true);

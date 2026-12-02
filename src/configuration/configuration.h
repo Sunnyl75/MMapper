@@ -173,6 +173,8 @@ public:
 
     struct NODISCARD CanvasSettings final : public CanvasNamedColorOptions
     {
+        static constexpr int DEFAULT_HILLSHADE_OPACITY = 70;
+
         NamedConfig<int> antialiasingSamples{"ANTIALIASING_SAMPLES", 0};
         // Percentage of the display resolution the map is rendered at; below
         // 100 the offscreen framebuffer shrinks accordingly (see
@@ -188,7 +190,8 @@ public:
         NamedConfig<bool> backgroundMapSoften{"BACKGROUND_MAP_SOFTEN", true};
         NamedConfig<bool> backgroundMapShadow{"BACKGROUND_MAP_SHADOW", true};
         NamedConfig<QString> hillshadeImageFile{"HILLSHADE_IMAGE_FILE", {}};
-        NamedConfig<int> terrainHillshadeOpacity{"TERRAIN_HILLSHADE_OPACITY", 35};
+        NamedConfig<int> terrainHillshadeOpacity{"TERRAIN_HILLSHADE_OPACITY",
+                                                 DEFAULT_HILLSHADE_OPACITY};
         NamedConfig<int> hillshadeBlackPoint{"HILLSHADE_BLACK_POINT", 0};
         NamedConfig<int> hillshadeWhitePoint{"HILLSHADE_WHITE_POINT", 100};
         // Explicit reload trigger; never polled from disk or persisted.
