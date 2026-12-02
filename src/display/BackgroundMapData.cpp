@@ -17,13 +17,16 @@
 
 namespace backgroundmap {
 namespace {
-int chunkIndex(const int value)
+static_assert(ROAD_TEXTURE_OFFSET + NUM_ROAD_INDICES <= 256,
+              "Background tiles must fit the room shader");
+
+NODISCARD int chunkIndex(const int value)
 {
     // Floor division matters west/south of the coordinate origin.
     return value / CHUNK_SIZE - (value % CHUNK_SIZE < 0 ? 1 : 0);
 }
 
-int roadTexture(const ExternalRawRoom &room)
+NODISCARD int roadTexture(const ExternalRawRoom &room)
 {
     RoadIndexMaskEnum mask = RoadIndexMaskEnum::NONE;
     for (const auto dir : ALL_EXITS_NESW) {
@@ -47,11 +50,11 @@ Geometry buildGeometry(const std::vector<ExternalRawRoom> &rooms, ProgressCounte
             throw std::runtime_error("Background map has duplicate room coordinates");
         }
         const auto terrain = room.getTerrainType();
-        const int texture = terrain == RoomTerrainEnum::ROAD ? roadTexture(room)
-                                                             : static_cast<int>(terrain);
-        if (texture < 0 || texture >= ROAD_TEXTURE_OFFSET + NUM_ROAD_INDICES) {
+        const auto terrainIndex = static_cast<int>(terrain);
+        if (terrainIndex < 0 || terrainIndex >= ROAD_TEXTURE_OFFSET) {
             throw std::runtime_error("Invalid background terrain type");
         }
+        const int texture = terrain == RoomTerrainEnum::ROAD ? roadTexture(room) : terrainIndex;
         auto &chunk = result[{pos.z, chunkIndex(pos.x), chunkIndex(pos.y)}];
         chunk.emplace_back(glm::ivec3{pos.x, pos.y, pos.z}, texture);
     }
@@ -63,6 +66,7 @@ std::vector<QImage> loadTextures(const QStringList &files,
                                  ProgressCounter &progress)
 {
     std::vector<QImage> result;
+    result.reserve(static_cast<size_t>(files.size()));
     progress.setNewTask(ProgressMsg{"Load background tiles"}, static_cast<size_t>(files.size()));
     for (const auto &file : files) {
         progress.step();

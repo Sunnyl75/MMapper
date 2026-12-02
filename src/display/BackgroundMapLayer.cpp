@@ -56,10 +56,12 @@ BackgroundMapLayer::BackgroundMapLayer(std::function<void()> requestUpdate)
     const auto repaint = [this]() { m_requestUpdate(); };
     settings.backgroundMapEnabled.registerChangeCallback(m_lifetime, [this]() {
         if (m_started && getConfig().canvas.backgroundMapEnabled.get()) {
-            if (m_geometry.empty() && !m_mapTask) {
+            // Canceled tasks do not invoke their success callbacks.
+            if (m_geometry.empty() && !(m_mapTask && m_mapTask->isRunningOnBackgroundThread())) {
                 reloadMap();
             }
-            if (m_images.empty() && !m_textureTask) {
+            if (m_images.empty()
+                && !(m_textureTask && m_textureTask->isRunningOnBackgroundThread())) {
                 reloadTextures();
             }
         }

@@ -68,8 +68,6 @@ set(mmapper_SRCS
     display/BackgroundMapLayer.cpp
     display/BackgroundMapLayer.h
     display/BackgroundMapLoader.cpp
-    preferences/BackgroundMapPage.cpp
-    preferences/BackgroundMapPage.h
     display/CanvasMouseModeEnum.h
     display/Characters.cpp
     display/Characters.h
@@ -568,6 +566,8 @@ set(mmapper_SRCS
     preferences/ansicombo.h
     preferences/autologpage.cpp
     preferences/autologpage.h
+    preferences/BackgroundMapPage.cpp
+    preferences/BackgroundMapPage.h
     preferences/clientpage.cpp
     preferences/clientpage.h
     preferences/generalpage.cpp

@@ -22,7 +22,6 @@ namespace backgroundmap {
 constexpr int CHUNK_SIZE = 64;
 constexpr int TILE_SIZE = 64;
 constexpr int ROAD_TEXTURE_OFFSET = static_cast<int>(NUM_ROOM_TERRAIN_TYPES);
-static_assert(NUM_ROOM_TERRAIN_TYPES + 16 <= 256, "Background tiles must fit the room shader");
 using ChunkKey = std::tuple<int, int, int>; // z, chunk x, chunk y
 using Geometry = std::map<ChunkKey, std::vector<RoomQuadTexVert>>;
 using ShadowGeometry = std::map<int, std::vector<ColorVert>>;
