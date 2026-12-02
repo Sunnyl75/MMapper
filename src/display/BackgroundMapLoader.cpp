@@ -28,21 +28,28 @@ Geometry loadGeometry(const QString &filename, const std::shared_ptr<ProgressCou
 QStringList textureFiles(const QString &tileset, const QString &directory)
 {
     QStringList result;
+    const bool useForeground = tileset == QStringLiteral("foreground");
+    const bool useCustom = tileset == QStringLiteral("custom") && !directory.isEmpty();
+    const QDir root(directory);
     const auto add = [&](const QString &current) {
-        const auto name = QFileInfo(current).fileName();
-        const auto builtin = QStringLiteral(":/pixmaps/") + name;
-        if (tileset == QStringLiteral("foreground")) {
+        if (useForeground) {
             result.push_back(current);
-        } else if (tileset == QStringLiteral("custom")) {
-            const QDir root(directory);
-            const auto nested = root.filePath(QStringLiteral("pixmaps/") + name);
-            const auto direct = root.filePath(name);
-            result.push_back(QFileInfo(nested).isFile()   ? nested
-                             : QFileInfo(direct).isFile() ? direct
-                                                          : builtin);
-        } else {
-            result.push_back(builtin);
+            return;
         }
+        const auto name = QFileInfo(current).fileName();
+        if (useCustom) {
+            const auto nested = root.filePath(QStringLiteral("pixmaps/") + name);
+            if (QFileInfo(nested).isFile()) {
+                result.push_back(nested);
+                return;
+            }
+            const auto direct = root.filePath(name);
+            if (QFileInfo(direct).isFile()) {
+                result.push_back(direct);
+                return;
+            }
+        }
+        result.push_back(QStringLiteral(":/pixmaps/") + name);
     };
     for (size_t i = 0; i < NUM_ROOM_TERRAIN_TYPES; ++i) {
         add(getPixmapFilename(static_cast<RoomTerrainEnum>(i)));

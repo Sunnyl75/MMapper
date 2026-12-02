@@ -68,10 +68,6 @@ set(mmapper_SRCS
     display/BackgroundMapLayer.cpp
     display/BackgroundMapLayer.h
     display/BackgroundMapLoader.cpp
-    display/HillshadeImage.cpp
-    display/HillshadeImage.h
-    preferences/BackgroundMapPage.cpp
-    preferences/BackgroundMapPage.h
     display/CanvasMouseModeEnum.h
     display/Characters.cpp
     display/Characters.h
@@ -81,6 +77,8 @@ set(mmapper_SRCS
     display/Connections.h
     display/Filenames.cpp
     display/Filenames.h
+    display/HillshadeImage.cpp
+    display/HillshadeImage.h
     display/IMapBatchesFinisher.cpp
     display/IMapBatchesFinisher.h
     display/InfomarkSelection.cpp
@@ -291,6 +289,8 @@ set(mmapper_SRCS
     mainwindow/UpdateChecker.h
     mainwindow/UpdateDialog.cpp
     mainwindow/UpdateDialog.h
+    mainwindow/FindRoomTreeWidgetItem.cpp
+    mainwindow/FindRoomTreeWidgetItem.h
     mainwindow/findroomsdlg.cpp
     mainwindow/findroomsdlg.h
     mainwindow/infomarkseditdlg.cpp
@@ -437,12 +437,18 @@ set(mmapper_SRCS
     mapstorage/jsonmapstorage.h
     mapstorage/mapstorage.cpp
     mapstorage/mapstorage.h
-    mpi/mpifilter.cpp
-    mpi/mpifilter.h
     mpi/remoteedit.cpp
     mpi/remoteedit.h
     mpi/remoteeditsession.cpp
     mpi/remoteeditsession.h
+    mpi/MumeEditOptionsJson.cpp
+    mpi/MumeEditOptionsJson.h
+    mpi/RemoteEditApi.cpp
+    mpi/RemoteEditApi.h
+    mpi/RemoteEditDraftStore.cpp
+    mpi/RemoteEditDraftStore.h
+    mpi/RemoteEditPanel.cpp
+    mpi/RemoteEditPanel.h
     mpi/RemoteEditDocumentOps.cpp
     mpi/RemoteEditDocumentOps.h
     mpi/RemoteEditHighlighter.cpp
@@ -562,6 +568,8 @@ set(mmapper_SRCS
     preferences/ansicombo.h
     preferences/autologpage.cpp
     preferences/autologpage.h
+    preferences/BackgroundMapPage.cpp
+    preferences/BackgroundMapPage.h
     preferences/clientpage.cpp
     preferences/clientpage.h
     preferences/generalpage.cpp
@@ -884,6 +892,10 @@ target_link_libraries(mm_global PUBLIC
     Qt6::Widgets
     coverage_config
 )
+if(WIN32)
+    # global/io.cpp uses WinSock, so everything linking mm_global needs it
+    target_link_libraries(mm_global PUBLIC ws2_32)
+endif()
 target_link_libraries(mm_map PUBLIC
     Qt6::Core
     Qt6::Widgets
@@ -901,10 +913,6 @@ if(NOT IMMER_FOUND)
     add_dependencies(mmapper immer)
     add_dependencies(mm_map immer)
     add_dependencies(mm_global immer)
-endif()
-
-if(WIN32)
-    target_link_libraries(mmapper PRIVATE ws2_32)
 endif()
 
 if(EMSCRIPTEN)

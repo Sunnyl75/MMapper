@@ -20,6 +20,7 @@ private:
     QCheckBox *m_enabled = nullptr;
     QLineEdit *m_file = nullptr;
     QComboBox *m_tileset = nullptr;
+    QWidget *m_directoryRow = nullptr;
     QLineEdit *m_directory = nullptr;
     QSlider *m_opacity = nullptr;
     QLabel *m_percent = nullptr;

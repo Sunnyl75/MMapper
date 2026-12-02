@@ -61,23 +61,22 @@ BackgroundMapPage::BackgroundMapPage(QWidget *parent)
     m_tileset->addItem(tr("Separate custom tile pack"), QStringLiteral("custom"));
     layout->addRow(tr("Background tiles:"), m_tileset);
 
-    auto *directoryRow = new QWidget(this);
-    auto *directoryLayout = new QHBoxLayout(directoryRow);
+    m_directoryRow = new QWidget(this);
+    auto *directoryLayout = new QHBoxLayout(m_directoryRow);
     directoryLayout->setContentsMargins(0, 0, 0, 0);
-    m_directory = new QLineEdit(directoryRow);
+    m_directory = new QLineEdit(m_directoryRow);
     m_directory->setObjectName(QStringLiteral("backgroundMapTilesDirectory"));
     m_directory->setPlaceholderText(tr("Tile pack folder, or its pixmaps folder"));
-    auto *directoryBrowse = new QPushButton(tr("Browse…"), directoryRow);
+    auto *directoryBrowse = new QPushButton(tr("Browse…"), m_directoryRow);
     directoryLayout->addWidget(m_directory, 1);
     directoryLayout->addWidget(directoryBrowse);
-    layout->addRow(tr("Custom pack:"), directoryRow);
+    layout->addRow(tr("Custom pack:"), m_directoryRow);
     auto *packHelp = new QLabel(tr("Missing custom tiles use the built-in artwork."), this);
     packHelp->setWordWrap(true);
     layout->addRow(packHelp);
-    directoryRow->setEnabled(false);
-    connect(m_tileset, &QComboBox::currentIndexChanged, this, [this, directoryRow]() {
+    connect(m_tileset, &QComboBox::currentIndexChanged, this, [this]() {
         const auto choice = m_tileset->currentData().toString();
-        directoryRow->setEnabled(choice == QStringLiteral("custom"));
+        m_directoryRow->setEnabled(choice == QStringLiteral("custom"));
         setConfig().canvas.backgroundMapTileset.set(choice);
     });
 
@@ -214,7 +213,7 @@ void BackgroundMapPage::slot_loadConfig()
     m_tileset->setCurrentIndex(
         std::max(0, m_tileset->findData(settings.backgroundMapTileset.get())));
     m_directory->setText(settings.backgroundMapTilesDirectory.get());
-    m_directory->parentWidget()->setEnabled(m_tileset->currentData().toString() == "custom");
+    m_directoryRow->setEnabled(m_tileset->currentData().toString() == QStringLiteral("custom"));
     m_opacity->setValue(std::clamp(settings.backgroundMapOpacity.get(), 0, 100));
     m_percent->setText(tr("%1%").arg(m_opacity->value()));
     m_soften->setChecked(settings.backgroundMapSoften.get());
@@ -244,20 +243,24 @@ void BackgroundMapPage::browseMap()
         if (!self || filename.isEmpty()) {
             return;
         }
-        const auto root = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-                          + QStringLiteral("/backgrounds");
-        QDir().mkpath(root);
-        const auto destination = root + "/" + QFileInfo(filename).fileName();
+        const auto dataPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        const QDir dataRoot(dataPath);
+        const auto folder = QStringLiteral("backgrounds");
+        const auto destination = dataRoot.filePath(folder + '/' + QFileInfo(filename).fileName());
         QSaveFile file(destination);
-        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
+        if (dataPath.isEmpty() || !dataRoot.mkpath(folder) || !file.open(QIODevice::WriteOnly)
+            || file.write(data) != data.size() || !file.commit()) {
             mmqt::showWarning(self,
                               self->tr("Background map"),
                               self->tr("Could not import the map."));
             return;
         }
+        const bool replacedCurrent = getConfig().canvas.backgroundMapFile.get() == destination;
         self->selectMap(destination);
-        auto &revision = setConfig().canvas.backgroundMapReload;
-        revision.set(revision.get() + 1);
+        if (replacedCurrent) {
+            auto &revision = setConfig().canvas.backgroundMapReload;
+            revision.set(revision.get() + 1);
+        }
     });
 #else
     auto *dialog = new QFileDialog(this, tr("Choose background map"), m_file->text(), filter);
