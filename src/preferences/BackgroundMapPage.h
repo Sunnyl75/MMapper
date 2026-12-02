@@ -27,12 +27,16 @@ private:
     QCheckBox *m_soften = nullptr;
     QCheckBox *m_shadow = nullptr;
     QLineEdit *m_hillshadeFile = nullptr;
-    QSlider *m_hillshadeOpacity = nullptr;
-    QLabel *m_hillshadePercent = nullptr;
-    QSlider *m_hillshadeBlack = nullptr;
-    QLabel *m_hillshadeBlackPercent = nullptr;
-    QSlider *m_hillshadeWhite = nullptr;
-    QLabel *m_hillshadeWhitePercent = nullptr;
+    struct PercentageControl final
+    {
+        QSlider *slider = nullptr;
+        QLabel *label = nullptr;
+
+        void load(int value) const;
+    };
+    PercentageControl m_hillshadeOpacity;
+    PercentageControl m_hillshadeBlack;
+    PercentageControl m_hillshadeWhite;
 
 public:
     explicit BackgroundMapPage(QWidget *parent);
@@ -44,5 +48,6 @@ private:
     void browseMap();
     void browseTiles();
     void browseHillshade();
+    void selectHillshade(const QString &filename);
     void selectMap(const QString &filename);
 };

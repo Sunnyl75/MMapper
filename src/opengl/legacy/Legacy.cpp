@@ -378,17 +378,28 @@ Functions::~Functions()
 
 void Functions::setHillshadeTextures(const QImage &image, const QImage &mask)
 {
-    if (image.cacheKey() != m_hillshadeImageKey) {
-        m_hillshadeImageKey = image.cacheKey();
-        m_hillshadeImageTexture.reset();
-        GLint maxTextureSize = 0;
-        Base::glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
-        if (image.width() > maxTextureSize || image.height() > maxTextureSize
-            || mask.width() > maxTextureSize || mask.height() > maxTextureSize) {
-            qWarning() << "Hillshade exceeds this GPU's texture size limit";
-            return;
-        }
+    const auto imageKey = image.cacheKey();
+    const auto maskKey = mask.cacheKey();
+    if (imageKey == m_hillshadeImageKey && maskKey == m_hillshadeMaskKey) {
+        return;
+    }
+    const bool uploadImage = imageKey != m_hillshadeImageKey || !m_hillshadeImageTexture;
+    const bool uploadMask = maskKey != m_hillshadeMaskKey || !m_hillshadeMaskTexture;
+    m_hillshadeImageKey = imageKey;
+    m_hillshadeMaskKey = maskKey;
 
+    GLint maxTextureSize = 0;
+    Base::glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+    if (image.width() > maxTextureSize || image.height() > maxTextureSize
+        || mask.width() > maxTextureSize || mask.height() > maxTextureSize) {
+        m_hillshadeImageTexture.reset();
+        m_hillshadeMaskTexture.reset();
+        qWarning() << "Hillshade exceeds this GPU's texture size limit";
+        return;
+    }
+
+    if (uploadImage) {
+        m_hillshadeImageTexture.reset();
         auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
         texture->setFormat(QOpenGLTexture::R8_UNorm);
         texture->setSize(image.width(), image.height());
@@ -397,6 +408,11 @@ void Functions::setHillshadeTextures(const QImage &image, const QImage &mask)
         texture->setMipLevels(texture->maximumMipLevels());
         texture->setAutoMipMapGenerationEnabled(false);
         texture->allocateStorage(QOpenGLTexture::Red, QOpenGLTexture::UInt8);
+        if (!texture->isStorageAllocated()) {
+            m_hillshadeMaskTexture.reset();
+            qWarning() << "Could not allocate the hillshade image texture";
+            return;
+        }
         QOpenGLPixelTransferOptions unpack;
         unpack.setAlignment(4);
         texture->setData(QOpenGLTexture::Red, QOpenGLTexture::UInt8, image.constBits(), &unpack);
@@ -404,8 +420,8 @@ void Functions::setHillshadeTextures(const QImage &image, const QImage &mask)
         m_hillshadeImageTexture = std::move(texture);
     }
 
-    if (m_hillshadeImageTexture && mask.cacheKey() != m_hillshadeMaskKey) {
-        m_hillshadeMaskKey = mask.cacheKey();
+    if (uploadMask) {
+        m_hillshadeMaskTexture.reset();
         auto texture = std::make_unique<QOpenGLTexture>(QOpenGLTexture::Target2D);
         texture->setFormat(QOpenGLTexture::RGBA8_UNorm);
         texture->setSize(mask.width(), mask.height());
@@ -413,6 +429,10 @@ void Functions::setHillshadeTextures(const QImage &image, const QImage &mask)
         texture->setWrapMode(QOpenGLTexture::ClampToEdge);
         texture->setMipLevels(1);
         texture->allocateStorage(QOpenGLTexture::RGBA, QOpenGLTexture::UInt8);
+        if (!texture->isStorageAllocated()) {
+            qWarning() << "Could not allocate the hillshade coverage texture";
+            return;
+        }
         texture->setData(QOpenGLTexture::RGBA, QOpenGLTexture::UInt8, mask.constBits());
         m_hillshadeMaskTexture = std::move(texture);
     }

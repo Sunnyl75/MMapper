@@ -28,8 +28,9 @@ void main()
     float se = texelFetch(uGroundTiles, cell + ivec2(1, 0), 0).g;
     float nw = texelFetch(uGroundTiles, cell + ivec2(0, 1), 0).g;
     float ne = texelFetch(uGroundTiles, cell + ivec2(1, 1), 0).g;
-    float mask = f.x + f.y <= 1.0 ? sw.g + (se - sw.g)*f.x + (nw - sw.g)*f.y
-                                   : ne + (nw - ne)*(1.0 - f.x) + (se - ne)*(1.0 - f.y);
+    float mask = f.x + f.y <= 1.0
+        ? sw.g + (se - sw.g) * f.x + (nw - sw.g) * f.y
+        : ne + (nw - ne) * (1.0 - f.x) + (se - ne) * (1.0 - f.y);
     if (mask <= 0.0) {
         discard;
     }

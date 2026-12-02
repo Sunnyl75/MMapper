@@ -24,6 +24,16 @@ struct Bounds final
     glm::ivec2 roomCount;
 };
 
+struct ImageTransform final
+{
+    double west;
+    double stepX;
+    double rotationX;
+    double north;
+    double rotationY;
+    double stepY;
+};
+
 NODISCARD std::array<double, 6> parseTransform(const QStringList &fields)
 {
     if (fields.size() != 6) {
@@ -41,11 +51,13 @@ NODISCARD std::array<double, 6> parseTransform(const QStringList &fields)
     return transform;
 }
 
-NODISCARD std::array<double, 6> loadTransform(const QString &imagePath, const QImage &image)
+NODISCARD ImageTransform loadTransform(const QString &imagePath, const QImage &image)
 {
     const auto embedded = image.text(QStringLiteral("MUME geotransform"));
     if (!embedded.isEmpty()) {
-        return parseTransform(embedded.split(','));
+        const auto [west, stepX, rotationX, north, rotationY, stepY] = parseTransform(
+            embedded.split(','));
+        return {west, stepX, rotationX, north, rotationY, stepY};
     }
 
     const QFileInfo imageFile(imagePath);

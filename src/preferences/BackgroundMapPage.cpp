@@ -114,16 +114,16 @@ BackgroundMapPage::BackgroundMapPage(QWidget *parent)
 #endif
     layout->addRow(tr("Hillshade image:"), hillshadeFileRow);
     connect(m_hillshadeFile, &QLineEdit::editingFinished, this, [this]() {
-        setConfig().canvas.hillshadeImageFile.set(m_hillshadeFile->text().trimmed());
+        selectHillshade(m_hillshadeFile->text().trimmed());
     });
 
+    using Canvas = Configuration::CanvasSettings;
     const auto addHillshadeSlider = [this, layout](const QString &label,
                                                    const QString &tooltip,
                                                    const char *name,
                                                    const int low,
                                                    const int high,
-                                                   QLabel *&percent,
-                                                   auto member) {
+                                                   NamedConfig<int> Canvas::*member) {
         auto *row = new QWidget(this);
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
@@ -132,42 +132,35 @@ BackgroundMapPage::BackgroundMapPage(QWidget *parent)
         slider->setAccessibleName(label);
         slider->setRange(low, high);
         slider->setToolTip(tooltip);
-        percent = new QLabel(row);
+        auto *percent = new QLabel(row);
         percent->setMinimumWidth(45);
         rowLayout->addWidget(slider, 1);
         rowLayout->addWidget(percent);
         layout->addRow(label + ':', row);
-        connect(slider,
-                &QSlider::valueChanged,
-                this,
-                [member, valueLabel = percent](const int value) {
-                    valueLabel->setText(tr("%1%").arg(value));
-                    (setConfig().canvas.*member).set(value);
-                });
-        return slider;
+        connect(slider, &QSlider::valueChanged, this, [member, percent](const int value) {
+            percent->setText(tr("%1%").arg(value));
+            (setConfig().canvas.*member).set(value);
+        });
+        return PercentageControl{slider, percent};
     };
-    using Canvas = Configuration::CanvasSettings;
     m_hillshadeOpacity = addHillshadeSlider(
         tr("Hillshade opacity"),
         tr("Adjust the strength of the image over outdoor terrain. 0% turns it off."),
         "terrainHillshadeOpacity",
         0,
         100,
-        m_hillshadePercent,
         &Canvas::terrainHillshadeOpacity);
     m_hillshadeBlack = addHillshadeSlider(tr("Hillshade black point"),
                                           tr("Raise this to deepen shadows."),
                                           "hillshadeBlackPoint",
                                           0,
                                           49,
-                                          m_hillshadeBlackPercent,
                                           &Canvas::hillshadeBlackPoint);
     m_hillshadeWhite = addHillshadeSlider(tr("Hillshade white point"),
                                           tr("Lower this to brighten highlights."),
                                           "hillshadeWhitePoint",
                                           51,
                                           100,
-                                          m_hillshadeWhitePercent,
                                           &Canvas::hillshadeWhitePoint);
 
     connect(m_enabled, &QCheckBox::toggled, this, [](const bool enabled) {
@@ -205,8 +198,7 @@ BackgroundMapPage::BackgroundMapPage(QWidget *parent)
 void BackgroundMapPage::slot_loadConfig()
 {
     const QSignalBlocker enabled(m_enabled), file(m_file), tiles(m_tileset), directory(m_directory),
-        opacity(m_opacity), soften(m_soften), shadow(m_shadow), hillshadeFile(m_hillshadeFile),
-        hillshadeOpacity(m_hillshadeOpacity), black(m_hillshadeBlack), white(m_hillshadeWhite);
+        opacity(m_opacity), soften(m_soften), shadow(m_shadow), hillshadeFile(m_hillshadeFile);
     const auto &settings = getConfig().canvas;
     m_enabled->setChecked(settings.backgroundMapEnabled.get());
     m_file->setText(settings.backgroundMapFile.get());
@@ -219,12 +211,16 @@ void BackgroundMapPage::slot_loadConfig()
     m_soften->setChecked(settings.backgroundMapSoften.get());
     m_shadow->setChecked(settings.backgroundMapShadow.get());
     m_hillshadeFile->setText(settings.hillshadeImageFile.get());
-    m_hillshadeOpacity->setValue(settings.terrainHillshadeOpacity.get());
-    m_hillshadePercent->setText(tr("%1%").arg(m_hillshadeOpacity->value()));
-    m_hillshadeBlack->setValue(settings.hillshadeBlackPoint.get());
-    m_hillshadeWhite->setValue(settings.hillshadeWhitePoint.get());
-    m_hillshadeBlackPercent->setText(tr("%1%").arg(m_hillshadeBlack->value()));
-    m_hillshadeWhitePercent->setText(tr("%1%").arg(m_hillshadeWhite->value()));
+    m_hillshadeOpacity.load(settings.terrainHillshadeOpacity.get());
+    m_hillshadeBlack.load(settings.hillshadeBlackPoint.get());
+    m_hillshadeWhite.load(settings.hillshadeWhitePoint.get());
+}
+
+void BackgroundMapPage::PercentageControl::load(const int value) const
+{
+    const QSignalBlocker blocker(slider);
+    slider->setValue(value);
+    label->setText(tr("%1%").arg(slider->value()));
 }
 
 void BackgroundMapPage::selectMap(const QString &filename)
@@ -292,9 +288,12 @@ void BackgroundMapPage::browseHillshade()
                                    tr("Hillshade images (*.png)"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFileMode(QFileDialog::ExistingFile);
-    connect(dialog, &QFileDialog::fileSelected, this, [this](const QString &filename) {
-        m_hillshadeFile->setText(filename);
-        setConfig().canvas.hillshadeImageFile.set(filename);
-    });
+    connect(dialog, &QFileDialog::fileSelected, this, &BackgroundMapPage::selectHillshade);
     dialog->open();
+}
+
+void BackgroundMapPage::selectHillshade(const QString &path)
+{
+    m_hillshadeFile->setText(path);
+    setConfig().canvas.hillshadeImageFile.set(path);
 }
