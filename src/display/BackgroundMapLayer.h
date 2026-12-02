@@ -49,6 +49,7 @@ public:
     void start();
     // Both rendering and cleanup require the canvas's current GL context.
     void render(OpenGL &gl, int layer, const glm::mat4 &viewProjection, const Map &foreground);
+    NODISCARD bool isTerrainVisible() const;
     void cleanupGL(OpenGL &gl);
 
 private:

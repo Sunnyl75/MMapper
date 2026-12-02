@@ -10,6 +10,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QSlider;
 
 class NODISCARD_QOBJECT BackgroundMapPage final : public QWidget
@@ -24,6 +25,7 @@ private:
     QLineEdit *m_directory = nullptr;
     QSlider *m_opacity = nullptr;
     QLabel *m_percent = nullptr;
+    QPushButton *m_color = nullptr;
     QCheckBox *m_soften = nullptr;
     QCheckBox *m_shadow = nullptr;
 
@@ -36,5 +38,6 @@ public slots:
 private:
     void browseMap();
     void browseTiles();
+    void updateColorButton();
     void selectMap(const QString &filename);
 };

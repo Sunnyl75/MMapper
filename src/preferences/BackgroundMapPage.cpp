@@ -9,14 +9,17 @@
 #include <algorithm>
 
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
 #include <QSaveFile>
@@ -92,6 +95,19 @@ BackgroundMapPage::BackgroundMapPage(QWidget *parent)
     opacityLayout->addWidget(m_opacity, 1);
     opacityLayout->addWidget(m_percent);
     layout->addRow(tr("Opacity:"), opacityRow);
+
+    m_color = new QPushButton(tr("Choose colour…"), this);
+    m_color->setObjectName(QStringLiteral("backgroundMapColor"));
+    layout->addRow(tr("Canvas colour:"), m_color);
+    connect(m_color, &QPushButton::clicked, this, [this]() {
+        auto &setting = setConfig().canvas.backgroundMapColor;
+        const auto color = QColorDialog::getColor(setting.get(), this, tr("Background map colour"));
+        if (color.isValid()) {
+            setting.set(color);
+            updateColorButton();
+        }
+    });
+
     m_soften = new QCheckBox(tr("Soften background tile detail"), this);
     m_soften->setObjectName(QStringLiteral("backgroundMapSoften"));
     layout->addRow(m_soften);
@@ -144,8 +160,19 @@ void BackgroundMapPage::slot_loadConfig()
     m_directoryRow->setEnabled(m_tileset->currentData().toString() == QStringLiteral("custom"));
     m_opacity->setValue(std::clamp(settings.backgroundMapOpacity.get(), 0, 100));
     m_percent->setText(tr("%1%").arg(m_opacity->value()));
+    updateColorButton();
     m_soften->setChecked(settings.backgroundMapSoften.get());
     m_shadow->setChecked(settings.backgroundMapShadow.get());
+}
+
+void BackgroundMapPage::updateColorButton()
+{
+    const auto color = getConfig().canvas.backgroundMapColor.get();
+    QPixmap swatch(16, 16);
+    swatch.fill(color);
+    m_color->setIcon(QIcon(swatch));
+    m_color->setToolTip(
+        tr("Canvas colour while the background map is displayed (%1).").arg(color.name()));
 }
 
 void BackgroundMapPage::selectMap(const QString &filename)

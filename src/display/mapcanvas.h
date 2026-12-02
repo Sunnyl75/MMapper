@@ -346,6 +346,7 @@ public:
 
     void applyPendingGLWork();
     void actuallyPaintGL();
+    NODISCARD Color getCanvasBackgroundColor() const;
     void paintMap();
     void renderMapBatches();
     void paintBatchedInfomarks();
