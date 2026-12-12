@@ -1,0 +1,74 @@
+name: Mac Intel connection playtest
+run-name: Mac Intel — ${{ github.ref_name }}
+
+on:
+  push:
+    branches:
+      - playtest/connection-tools-macos
+      - playtest/organic-connection-tools
+    paths:
+      - .github/workflows/build-macos-connection-playtest.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-connection-playtest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLAYTEST_VARIANT: ${{ contains(github.ref_name, 'organic') && 'Organic-Connections' || 'Connections' }}
+
+jobs:
+  mac-intel:
+    name: Intel macOS application
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Verify Intel runner
+        run: test "$(uname -m)" = x86_64
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          create-symlink: true
+          key: build-macos-15-intel
+      - uses: lukka/get-cmake@latest
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
+          arch: clang_64
+          cache: true
+          modules: qtwebsockets qtmultimedia
+      - name: Configure optimised application
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
+            -DCPACK_PACKAGE_DIRECTORY="$GITHUB_WORKSPACE/artifact" \
+            -DWITH_WEBSOCKET=ON -DWITH_QTKEYCHAIN=ON \
+            -DPACKAGE_TYPE=Dmg \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build application and connection tests
+        run: cmake --build build --target mmapper TestConnectionHighlights --parallel 3
+      - name: Test connection highlights
+        run: ctest --test-dir build -R '^TestConnectionHighlights$' --output-on-failure
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Package DMG
+        working-directory: build
+        run: cpack -G DragNDrop -D "CPACK_PACKAGE_FILE_NAME=MMapper-${PLAYTEST_VARIANT}-macOS-Intel"
+      - name: Upload Mac Intel DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: MMapper-${{ env.PLAYTEST_VARIANT }}-macOS-Intel
+          path: artifact/*.dmg*
+          if-no-files-found: error
+          retention-days: 30
