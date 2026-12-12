@@ -34,6 +34,7 @@ jobs:
         run: test "$(uname -m)" = x86_64
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
+          install: binary
           create-symlink: true
           key: build-macos-15-intel
       - uses: lukka/get-cmake@latest
