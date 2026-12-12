@@ -374,6 +374,10 @@ bool MapCanvas::hostInitializeGL()
         this->requestForceUpdateMeshes();
     });
 
+    setConfig().canvas.colorConnectionsByLength.registerChangeCallback(m_lifetime, [this]() {
+        this->requestForceUpdateMeshes();
+    });
+
     setConfig().canvas.antialiasingSamples.registerChangeCallback(m_lifetime, [this]() {
         markMultisamplingDirty();
         m_frameManager.requestUpdate();

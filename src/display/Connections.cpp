@@ -18,6 +18,7 @@
 #include "connectionselection.h"
 #include "mapcanvas.h"
 
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
@@ -36,6 +37,34 @@ static constexpr const float VALID_CONNECTION_POINT_SIZE = 6.f;
 static constexpr const float NEW_CONNECTION_POINT_SIZE = 8.f;
 
 static constexpr const float FAINT_CONNECTION_ALPHA = 0.1f;
+
+NODISCARD static Color connectionLengthColor(const glm::vec3 delta, const Coordinate origin)
+{
+    // Room-centre distance makes the color independent of direction, arrowhead
+    // geometry and the layer from which a connection is viewed. These fixed
+    // bands were fitted to crossing lines in Arda, with extra weight on Moria;
+    // a few very long links otherwise consume almost the entire spectrum.
+    static constexpr std::array<float, 6> cutoffs{1.7f, 3.1f, 4.2f, 6.2f, 10.4f, 24.35f};
+    static constexpr std::array<uint32_t, 7>
+        colors{0xa58bff, 0x64a8ff, 0x54d6de, 0x72d67e, 0xf0db62, 0xffad62, 0xee77b7};
+    const auto lengthSquared = glm::length2(delta);
+    size_t band = 0;
+    while (band < cutoffs.size() && lengthSquared > cutoffs[band] * cutoffs[band]) {
+        ++band;
+    }
+    // Nearby origins share a shade. Floor division keeps the eight-room areas
+    // the same size on both sides of zero; use only world coordinates so the
+    // shade is stable while panning, zooming and loading different maps.
+    const auto area = [](const int value) { return value / 8 - (value % 8 < 0 ? 1 : 0); };
+    uint32_t location = static_cast<uint32_t>(area(origin.x)) * 0x9e3779b9u;
+    location ^= static_cast<uint32_t>(area(origin.y)) * 0x85ebca6bu;
+    location ^= static_cast<uint32_t>(origin.z) * 0xc2b2ae35u;
+    location ^= location >> 16;
+    const int hueShift = static_cast<int>(location % 5u) * 5 - 10;
+    auto color = Color::fromRGB(colors[band]).getQColor();
+    color.setHsv((color.hsvHue() + hueShift + 360) % 360, color.hsvSaturation(), color.value());
+    return Color{color};
+}
 
 NODISCARD static bool isCrossingZAxis(const glm::vec3 p1, const glm::vec3 p2)
 {
@@ -387,6 +416,16 @@ void ConnectionDrawer::drawConnection(const RoomHandle &leftRoom,
         gl.setRed();
     }
 
+    if (m_buffers.coloredByLength) {
+        // A two-way link has no starting room. Choose the same endpoint from
+        // either direction so its two arrowheads always retain one color.
+        const auto origin = oneway ? leftPos : std::min(leftPos, rightPos);
+        gl.setConnectionColor(connectionLengthColor(glm::vec3{static_cast<float>(dX),
+                                                              static_cast<float>(dY),
+                                                              static_cast<float>(dZ)},
+                                                    origin));
+    }
+
     {
         const auto srcZ = static_cast<float>(leftZ);
         const auto dstZ = static_cast<float>(rightZ);
@@ -599,13 +638,20 @@ ConnectionMeshes ConnectionDrawerBuffers::getMeshes(OpenGL &gl) const
     result.redTris = gl.createColoredTriBatch(red.triVerts);
     result.normalQuads = gl.createColoredQuadBatch(normal.quadVerts);
     result.redQuads = gl.createColoredQuadBatch(red.quadVerts);
+    result.coloredByLength = coloredByLength;
     return result;
 }
 
 void ConnectionMeshes::render(const int thisLayer, const int focusedLayer) const
 {
-    const auto color = std::invoke([&thisLayer, &focusedLayer]() -> Color {
+    const auto color = std::invoke([this, &thisLayer, &focusedLayer]() -> Color {
         if (thisLayer == focusedLayer) {
+            // The length palette is already baked into the vertices. A white
+            // multiplier also keeps invalid connections red with a custom
+            // normal-connection color configured.
+            if (coloredByLength) {
+                return Colors::white;
+            }
             return XNamedColor{NamedColorEnum::CONNECTION_NORMAL}.getColor();
         }
         return Colors::gray70.withAlpha(FAINT_CONNECTION_ALPHA);
@@ -672,7 +718,11 @@ void MapCanvas::paintHighlightedConnections()
     ConnectionDrawerBuffers buffers;
     RoomNameBatch names;
     const OptBounds bounds;
-    ConnectionDrawer drawer{buffers, names, getCurrentLayer(), bounds};
+    ConnectionDrawer drawer{buffers,
+                            names,
+                            getCurrentLayer(),
+                            bounds,
+                            getConfig().canvas.colorConnectionsByLength.get()};
     drawer.getFakeGL().setHighlighted();
     for (const auto &connection : m_connectionHighlights.get()) {
         if (const auto resolved = connection.resolve(map)) {
@@ -829,14 +879,21 @@ NODISCARD static bool isLongLine(const glm::vec3 a, const glm::vec3 b)
     return glm::length(a - b) >= LONG_LINE_LEN;
 }
 
+Color ConnectionDrawer::ConnectionFakeGL::getColor() const
+{
+    auto color = Colors::red;
+    if (isNormal()) {
+        color = m_connectionColor ? *m_connectionColor
+                                  : getCanvasNamedColorOptions().connectionNormalColor;
+    }
+    return m_highlighted ? color.withAlpha(1.f) : color;
+}
+
 void ConnectionDrawer::ConnectionFakeGL::drawTriangle(const glm::vec3 a,
                                                       const glm::vec3 b,
                                                       const glm::vec3 c)
 {
-    auto color = isNormal() ? getCanvasNamedColorOptions().connectionNormalColor : Colors::red;
-    if (m_highlighted) {
-        color = color.withAlpha(1.f);
-    }
+    const auto color = getColor();
     auto &verts = deref(m_currentBuffer).triVerts;
     verts.emplace_back(color, a + m_offset);
     verts.emplace_back(color, b + m_offset);
@@ -874,9 +931,7 @@ void ConnectionDrawer::ConnectionFakeGL::drawLineStrip(const View<glm::vec3> poi
     const auto size = points.size();
     assert(size >= 2);
 
-    const Color normal_color = isNormal() ? getCanvasNamedColorOptions().connectionNormalColor
-                                          : Colors::red;
-    const Color base_color = m_highlighted ? normal_color.withAlpha(1.f) : normal_color;
+    const Color base_color = getColor();
 
     for (size_t i = 1; i < size; ++i) {
         const glm::vec3 start_orig = points[i - 1u];

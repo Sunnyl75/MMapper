@@ -300,6 +300,16 @@
         </property>
        </widget>
       </item>
+      <item row="4" column="0" colspan="2">
+       <widget class="QCheckBox" name="colorConnectionsByLengthCheckBox">
+        <property name="toolTip">
+         <string>Use length-based colors to help distinguish crossing connection arrows. Short connections are violet; longer connections progress through blue, cyan, green, yellow and orange to pink. Connections of a similar length starting in the same small area share a shade. The existing line transparency is preserved.</string>
+        </property>
+        <property name="text">
+         <string>Color connection arrows by length</string>
+        </property>
+       </widget>
+      </item>
       <item row="0" column="1">
        <widget class="QPushButton" name="bgChangeColor">
         <property name="text">
