@@ -49,6 +49,15 @@ GraphicsPage::GraphicsPage(QWidget *parent)
         changeColorClicked(setConfig().canvas.connectionNormalColor, ui->connectionNormalPushButton);
         graphicsSettingsChanged();
     });
+    connect(ui->colorConnectionsByLengthCheckBox,
+            &QCheckBox::toggled,
+            this,
+            [this](const bool enabled) {
+                setConfig().canvas.colorConnectionsByLength.set(enabled);
+                ui->connectionNormalPushButton->setEnabled(!enabled);
+                ui->connectionNormalLabel->setEnabled(!enabled);
+                graphicsSettingsChanged();
+            });
     connect(ui->antialiasingSamplesComboBox,
             &QComboBox::currentTextChanged,
             this,
@@ -161,6 +170,9 @@ void GraphicsPage::slot_loadConfig()
     setIconColor(ui->darkPushButton, settings.roomDarkColor);
     setIconColor(ui->darkLitPushButton, settings.roomDarkLitColor);
     setIconColor(ui->connectionNormalPushButton, settings.connectionNormalColor);
+    ui->colorConnectionsByLengthCheckBox->setChecked(settings.colorConnectionsByLength.get());
+    ui->connectionNormalPushButton->setEnabled(!settings.colorConnectionsByLength.get());
+    ui->connectionNormalLabel->setEnabled(!settings.colorConnectionsByLength.get());
 
     {
         ui->renderScaleComboBox->setEnabled(false);

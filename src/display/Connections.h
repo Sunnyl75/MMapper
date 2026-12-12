@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -91,6 +92,7 @@ struct NODISCARD ConnectionMeshes final
     UniqueMesh redTris;
     UniqueMesh normalQuads;
     UniqueMesh redQuads;
+    bool coloredByLength = false;
 
     ConnectionMeshes() = default;
     DEFAULT_MOVES_DELETE_COPIES(ConnectionMeshes);
@@ -103,6 +105,7 @@ struct NODISCARD ConnectionDrawerBuffers final
 {
     ConnectionDrawerColorBuffer normal;
     ConnectionDrawerColorBuffer red;
+    bool coloredByLength = false;
 
     ConnectionDrawerBuffers() = default;
     DEFAULT_MOVES_DELETE_COPIES(ConnectionDrawerBuffers);
@@ -127,6 +130,7 @@ private:
         ConnectionDrawerBuffers &m_buffers;
         ConnectionDrawerColorBuffer *m_currentBuffer = nullptr;
         glm::vec3 m_offset{0.f};
+        std::optional<Color> m_connectionColor;
 
     public:
         explicit ConnectionFakeGL(ConnectionDrawerBuffers &buffers)
@@ -145,6 +149,8 @@ private:
         void setRed() { m_currentBuffer = &m_buffers.red; }
         void setNormal() { m_currentBuffer = &m_buffers.normal; }
         NODISCARD bool isNormal() const { return m_currentBuffer == &m_buffers.normal; }
+        void setConnectionColor(const Color color) { m_connectionColor = color; }
+        NODISCARD Color getColor() const;
 
     public:
         void drawTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 c);
@@ -162,7 +168,8 @@ public:
     explicit ConnectionDrawer(ConnectionDrawerBuffers &buffers,
                               RoomNameBatch &roomNameBatch,
                               const int currentLayer,
-                              const OptBounds &bounds)
+                              const OptBounds &bounds,
+                              const bool coloredByLength = false)
         : m_fake{buffers}
         , m_buffers{buffers}
         , m_roomNameBatch{roomNameBatch}
@@ -171,6 +178,7 @@ public:
     {
         assert(m_buffers.empty());
         assert(m_roomNameBatch.empty());
+        m_buffers.coloredByLength = coloredByLength;
     }
 
     ~ConnectionDrawer() = default;
