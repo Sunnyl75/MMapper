@@ -127,6 +127,7 @@ private:
         ConnectionDrawerBuffers &m_buffers;
         ConnectionDrawerColorBuffer *m_currentBuffer = nullptr;
         glm::vec3 m_offset{0.f};
+        bool m_highlighted = false;
 
     public:
         explicit ConnectionFakeGL(ConnectionDrawerBuffers &buffers)
@@ -145,6 +146,8 @@ private:
         void setRed() { m_currentBuffer = &m_buffers.red; }
         void setNormal() { m_currentBuffer = &m_buffers.normal; }
         NODISCARD bool isNormal() const { return m_currentBuffer == &m_buffers.normal; }
+        void setHighlighted() { m_highlighted = true; }
+        NODISCARD bool isHighlighted() const { return m_highlighted; }
 
     public:
         void drawTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 c);

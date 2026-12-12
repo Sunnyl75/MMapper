@@ -894,6 +894,7 @@ void MapCanvas::paintMap()
 
 void MapCanvas::paintSelections()
 {
+    paintHighlightedConnections();
     paintSelectedRooms();
     paintSelectedConnection();
     paintSelectionArea();
