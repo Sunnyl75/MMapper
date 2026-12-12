@@ -14,6 +14,7 @@
 #include "../opengl/FontFormatFlags.h"
 #include "../opengl/OpenGL.h"
 #include "../opengl/Weather.h"
+#include "ConnectionHighlights.h"
 #include "FrameManager.h"
 #include "Infomarks.h"
 #include "MapCanvasConfig.h"
@@ -114,6 +115,9 @@ public:
     static constexpr const int SCROLL_SCALE = MapCanvasConfig::SCROLL_SCALE;
 
 private:
+    ConnectionHighlights m_connectionHighlights;
+    std::optional<QPointF> m_connectionClickStart;
+
     struct NODISCARD Diff final
     {
         using DiffQuadVector = std::vector<RoomQuadTexVert>;
@@ -370,6 +374,8 @@ public:
     void paintSelectedRooms();
     void paintSelectedRoom(RoomSelFakeGL &, const RawRoom &room);
     void paintSelectedConnection();
+    void paintHighlightedConnections();
+    NODISCARD bool toggleConnectionEndpoint(glm::vec2 mouse);
     void paintNearbyConnectionPoints();
     void paintSelectedInfomarks();
     void paintCharacters();

@@ -94,6 +94,12 @@ MapCanvas::MapCanvas(MapData &mapData,
 {
     syncViewportConfig();
 
+    connect(&m_data, &MapFrontend::sig_clearingMap, this, [this]() {
+        m_connectionHighlights.clear();
+        m_connectionClickStart.reset();
+        m_frameManager.requestUpdate();
+    });
+
     m_longPressTimer.setSingleShot(true);
     m_longPressTimer.setInterval(LONG_PRESS_MS);
     connect(&m_longPressTimer, &QTimer::timeout, this, &MapCanvas::onLongPress);
@@ -375,6 +381,7 @@ NODISCARD static uint32_t operator&(const Qt::KeyboardModifiers left, const Qt::
 
 void MapCanvas::handleWheel(QWheelEvent *const event)
 {
+    m_connectionClickStart.reset();
     stopFlick();
     const bool hasCtrl = (event->modifiers() & Qt::CTRL) != 0u;
 
@@ -504,6 +511,14 @@ void MapCanvas::handleZoomAtEvent(const QInputEvent *const event, const float de
 
 bool MapCanvas::handleGenericEvent(QEvent *const event)
 {
+    if (event->type() == QEvent::MouseButtonDblClick
+        && m_canvasMouseMode == CanvasMouseModeEnum::MOVE
+        && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+        // Qt delivers the second press as a double-click event. Treat it as
+        // another press so two quick clicks still toggle on and back off.
+        handleMousePress(static_cast<QMouseEvent *>(event));
+        return true;
+    }
     if (event->type() == QEvent::NativeGesture) {
         auto *const nativeEvent = static_cast<QNativeGestureEvent *>(event);
         if (nativeEvent->gestureType() == Qt::ZoomNativeGesture) {
@@ -517,6 +532,7 @@ bool MapCanvas::handleGenericEvent(QEvent *const event)
 
 void MapCanvas::handleNativeGesture(QNativeGestureEvent *const nativeEvent)
 {
+    m_connectionClickStart.reset();
     const auto value = static_cast<float>(nativeEvent->value());
     float deltaFactor = 1.f;
     if constexpr (CURRENT_PLATFORM == PlatformEnum::Mac) {
@@ -727,6 +743,7 @@ void MapCanvas::onFlickTick()
 
 void MapCanvas::handleMousePress(QMouseEvent *const event)
 {
+    m_connectionClickStart.reset();
     if (event->button() != Qt::RightButton) {
         emit sig_dismissContextMenu();
     }
@@ -769,6 +786,12 @@ void MapCanvas::handleMousePress(QMouseEvent *const event)
 
     m_mouseLeftPressed = hasLeftButton;
     m_mouseRightPressed = hasRightButton;
+
+    if (m_canvasMouseMode == CanvasMouseModeEnum::MOVE && event->button() == Qt::LeftButton
+        && event->modifiers() == Qt::NoModifier
+        && event->source() == Qt::MouseEventNotSynthesized) {
+        m_connectionClickStart = event->position();
+    }
 
     if (event->button() == Qt::ForwardButton) {
         slot_layerUp();
@@ -930,6 +953,11 @@ void MapCanvas::handleMousePress(QMouseEvent *const event)
 
 void MapCanvas::handleMouseMove(QMouseEvent *const event)
 {
+    if (m_connectionClickStart
+        && (event->position() - *m_connectionClickStart).manhattanLength()
+               > QGuiApplication::styleHints()->startDragDistance()) {
+        m_connectionClickStart.reset();
+    }
     if (m_longPressPos
         && (event->position() - *m_longPressPos).manhattanLength()
                > QGuiApplication::styleHints()->startDragDistance()) {
@@ -1134,6 +1162,7 @@ void MapCanvas::handlePointerMove(const glm::vec2 xy,
 
 void MapCanvas::handleMouseRelease(QMouseEvent *const event)
 {
+    const auto connectionClickStart = std::exchange(m_connectionClickStart, std::nullopt);
     cancelLongPress();
     if (std::exchange(m_longPressFired, false) && event->button() == Qt::LeftButton) {
         // onLongPress() already abandoned the press and opened the context
@@ -1222,7 +1251,16 @@ void MapCanvas::handleMouseRelease(QMouseEvent *const event)
         infomarksChanged();
         break;
 
-    case CanvasMouseModeEnum::MOVE:
+    case CanvasMouseModeEnum::MOVE: {
+        const bool connectionToggled
+            = m_mouseLeftPressed && event->button() == Qt::LeftButton
+              && event->modifiers() == Qt::NoModifier && connectionClickStart
+              && (event->position() - *connectionClickStart).manhattanLength()
+                     <= QGuiApplication::styleHints()->startDragDistance()
+              && toggleConnectionEndpoint(xy);
+        if (connectionToggled) {
+            stopFlick();
+        }
         stopMoving();
         applyCursor(Qt::OpenHandCursor);
         if (m_mouseLeftPressed) {
@@ -1231,8 +1269,9 @@ void MapCanvas::handleMouseRelease(QMouseEvent *const event)
         // Display a room info tooltip if there was no mouse movement.
         // Not for touch: a tooltip is a hover affordance, and a tapped one
         // would sit over the map until the next tap.
-        if (event->button() == Qt::LeftButton && event->source() == Qt::MouseEventNotSynthesized
-            && hasSel1() && hasSel2() && getSel1().to_vec3() == getSel2().to_vec3()) {
+        if (!connectionToggled && event->button() == Qt::LeftButton
+            && event->source() == Qt::MouseEventNotSynthesized && hasSel1() && hasSel2()
+            && getSel1().to_vec3() == getSel2().to_vec3()) {
             if (const auto room = m_data.findRoomHandle(getSel1().getCoordinate())) {
                 // Tooltip doesn't support ANSI, and there's no way to add formatted text.
                 auto message = mmqt::previewRoom(room,
@@ -1244,6 +1283,7 @@ void MapCanvas::handleMouseRelease(QMouseEvent *const event)
             }
         }
         break;
+    }
 
     case CanvasMouseModeEnum::RAYPICK_ROOMS:
         break;

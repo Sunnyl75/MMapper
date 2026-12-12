@@ -281,6 +281,17 @@ set_target_properties(
 )
 add_test(NAME TestMap COMMAND TestMap)
 
+# Session-only connection endpoint highlights (no GL context required).
+add_executable(TestConnectionHighlights
+        TestConnectionHighlights.cpp
+        ../src/display/ConnectionHighlights.cpp
+        ../src/display/ConnectionLineBuilder.cpp)
+target_link_libraries(TestConnectionHighlights
+        mm_map mm_test mm_global Qt6::Widgets Qt6::OpenGL Qt6::Test coverage_config)
+set_target_properties(TestConnectionHighlights PROPERTIES
+        COMPILE_FLAGS "${WARNING_FLAGS}")
+add_test(NAME TestConnectionHighlights COMMAND TestConnectionHighlights)
+
 # Adventure
 set(adventure_SRCS
         ../src/adventure/AdventureLogModel.cpp

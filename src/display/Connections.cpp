@@ -18,7 +18,9 @@
 #include "connectionselection.h"
 #include "mapcanvas.h"
 
+#include <array>
 #include <cassert>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <vector>
@@ -35,6 +37,34 @@ static constexpr const float VALID_CONNECTION_POINT_SIZE = 6.f;
 static constexpr const float NEW_CONNECTION_POINT_SIZE = 8.f;
 
 static constexpr const float FAINT_CONNECTION_ALPHA = 0.1f;
+
+NODISCARD static Color connectionLengthColor(const glm::vec3 delta, const Coordinate origin)
+{
+    // Room-centre distance makes the color independent of direction, arrowhead
+    // geometry and the layer from which a connection is viewed. These fixed
+    // bands were fitted to crossing lines in Arda, with extra weight on Moria;
+    // a few very long links otherwise consume almost the entire spectrum.
+    static constexpr std::array<float, 6> cutoffs{1.7f, 3.1f, 4.2f, 6.2f, 10.4f, 24.35f};
+    static constexpr std::array<uint32_t, 7>
+        colors{0xa58bff, 0x64a8ff, 0x54d6de, 0x72d67e, 0xf0db62, 0xffad62, 0xee77b7};
+    const auto lengthSquared = glm::length2(delta);
+    size_t band = 0;
+    while (band < cutoffs.size() && lengthSquared > cutoffs[band] * cutoffs[band]) {
+        ++band;
+    }
+    // Nearby origins share a shade. Floor division keeps the eight-room areas
+    // the same size on both sides of zero; use only world coordinates so the
+    // shade is stable while panning, zooming and loading different maps.
+    const auto area = [](const int value) { return value / 8 - (value % 8 < 0 ? 1 : 0); };
+    uint32_t location = static_cast<uint32_t>(area(origin.x)) * 0x9e3779b9u;
+    location ^= static_cast<uint32_t>(area(origin.y)) * 0x85ebca6bu;
+    location ^= static_cast<uint32_t>(origin.z) * 0xc2b2ae35u;
+    location ^= location >> 16;
+    const int hueShift = static_cast<int>(location % 5u) * 5 - 10;
+    auto color = Color::fromRGB(colors[band]).getQColor();
+    color.setHsv((color.hsvHue() + hueShift + 360) % 360, color.hsvSaturation(), color.value());
+    return Color{color};
+}
 
 NODISCARD static bool isCrossingZAxis(const glm::vec3 p1, const glm::vec3 p2)
 {
@@ -345,7 +375,7 @@ void ConnectionDrawer::drawConnection(const RoomHandle &leftRoom,
     const int dY = rightY - leftY;
     const int dZ = rightZ - leftZ;
 
-    if ((rightZ != m_currentLayer) && (leftZ != m_currentLayer)) {
+    if (!getFakeGL().isHighlighted() && (rightZ != m_currentLayer) && (leftZ != m_currentLayer)) {
         return;
     }
 
@@ -384,6 +414,16 @@ void ConnectionDrawer::drawConnection(const RoomHandle &leftRoom,
         gl.setNormal();
     } else {
         gl.setRed();
+    }
+
+    if (m_buffers.coloredByLength) {
+        // A two-way link has no starting room. Choose the same endpoint from
+        // either direction so its two arrowheads always retain one color.
+        const auto origin = oneway ? leftPos : std::min(leftPos, rightPos);
+        gl.setConnectionColor(connectionLengthColor(glm::vec3{static_cast<float>(dX),
+                                                              static_cast<float>(dY),
+                                                              static_cast<float>(dZ)},
+                                                    origin));
     }
 
     {
@@ -598,13 +638,20 @@ ConnectionMeshes ConnectionDrawerBuffers::getMeshes(OpenGL &gl) const
     result.redTris = gl.createColoredTriBatch(red.triVerts);
     result.normalQuads = gl.createColoredQuadBatch(normal.quadVerts);
     result.redQuads = gl.createColoredQuadBatch(red.quadVerts);
+    result.coloredByLength = coloredByLength;
     return result;
 }
 
 void ConnectionMeshes::render(const int thisLayer, const int focusedLayer) const
 {
-    const auto color = std::invoke([&thisLayer, &focusedLayer]() -> Color {
+    const auto color = std::invoke([this, &thisLayer, &focusedLayer]() -> Color {
         if (thisLayer == focusedLayer) {
+            // The length palette is already baked into the vertices. A white
+            // multiplier also keeps invalid connections red with a custom
+            // normal-connection color configured.
+            if (coloredByLength) {
+                return Colors::white;
+            }
             return XNamedColor{NamedColorEnum::CONNECTION_NORMAL}.getColor();
         }
         return Colors::gray70.withAlpha(FAINT_CONNECTION_ALPHA);
@@ -619,6 +666,83 @@ void ConnectionMeshes::render(const int thisLayer, const int focusedLayer) const
     redTris.render(common_style);
     normalQuads.render(common_style);
     redQuads.render(common_style);
+}
+
+bool MapCanvas::toggleConnectionEndpoint(const glm::vec2 mouse)
+{
+    if (getTotalScaleFactor() < getConfig().canvas.extraDetailScaleCutoff) {
+        return false;
+    }
+    static constexpr float PICK_RADIUS = 7.f;
+    auto lo = unproject_clamped(mouse);
+    auto hi = lo;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            const auto world = unproject_clamped(mouse
+                                                 + glm::vec2{static_cast<float>(x) * PICK_RADIUS,
+                                                             static_cast<float>(y) * PICK_RADIUS});
+            lo = glm::min(lo, world);
+            hi = glm::max(hi, world);
+        }
+    }
+    const auto layer = getCurrentLayer();
+    // The line stubs can extend just outside their room tile.
+    const Coordinate first{static_cast<int>(std::floor(lo.x)) - 1,
+                           static_cast<int>(std::floor(lo.y)) - 1,
+                           layer};
+    const Coordinate last{static_cast<int>(std::floor(hi.x)) + 1,
+                          static_cast<int>(std::floor(hi.y)) + 1,
+                          layer};
+    const auto rooms = m_data.findAllRooms(first, last);
+    const auto connection = findConnectionEndpoint(m_data.getCurrentMap(),
+                                                   rooms,
+                                                   layer,
+                                                   mouse,
+                                                   [this](const glm::vec3 p) { return project(p); });
+    if (!connection) {
+        return false;
+    }
+    m_connectionHighlights.toggle(*connection);
+    m_frameManager.requestUpdate();
+    return true;
+}
+
+void MapCanvas::paintHighlightedConnections()
+{
+    if (m_connectionHighlights.get().empty()
+        || getTotalScaleFactor() < getConfig().canvas.extraDetailScaleCutoff) {
+        return;
+    }
+    const auto map = m_data.getCurrentMap();
+    m_connectionHighlights.removeMissing(map);
+    ConnectionDrawerBuffers buffers;
+    RoomNameBatch names;
+    const OptBounds bounds;
+    ConnectionDrawer drawer{buffers,
+                            names,
+                            getCurrentLayer(),
+                            bounds,
+                            getConfig().canvas.colorConnectionsByLength.get()};
+    drawer.getFakeGL().setHighlighted();
+    for (const auto &connection : m_connectionHighlights.get()) {
+        if (const auto resolved = connection.resolve(map)) {
+            drawer.drawConnection(resolved->source,
+                                  resolved->target,
+                                  resolved->direction,
+                                  opposite(resolved->direction),
+                                  resolved->oneway,
+                                  resolved->hasValidExitFlags());
+        }
+    }
+    // Draw only these few connections over the existing map. No terrain or
+    // background mesh needs to be regenerated when a highlight is toggled.
+    auto &gl = getOpenGL();
+    const auto style
+        = GLRenderState().withColor(Colors::white).withDepthFunction(DepthFunctionEnum::ALWAYS);
+    gl.renderColoredQuads(buffers.normal.quadVerts, style);
+    gl.renderColoredTris(buffers.normal.triVerts, style);
+    gl.renderColoredQuads(buffers.red.quadVerts, style);
+    gl.renderColoredTris(buffers.red.triVerts, style);
 }
 
 void MapCanvas::paintNearbyConnectionPoints()
@@ -755,12 +879,21 @@ NODISCARD static bool isLongLine(const glm::vec3 a, const glm::vec3 b)
     return glm::length(a - b) >= LONG_LINE_LEN;
 }
 
+Color ConnectionDrawer::ConnectionFakeGL::getColor() const
+{
+    auto color = Colors::red;
+    if (isNormal()) {
+        color = m_connectionColor ? *m_connectionColor
+                                  : getCanvasNamedColorOptions().connectionNormalColor;
+    }
+    return m_highlighted ? color.withAlpha(1.f) : color;
+}
+
 void ConnectionDrawer::ConnectionFakeGL::drawTriangle(const glm::vec3 a,
                                                       const glm::vec3 b,
                                                       const glm::vec3 c)
 {
-    const auto &color = isNormal() ? getCanvasNamedColorOptions().connectionNormalColor
-                                   : Colors::red;
+    const auto color = getColor();
     auto &verts = deref(m_currentBuffer).triVerts;
     verts.emplace_back(color, a + m_offset);
     verts.emplace_back(color, b + m_offset);
@@ -770,34 +903,35 @@ void ConnectionDrawer::ConnectionFakeGL::drawTriangle(const glm::vec3 a,
 void ConnectionDrawer::ConnectionFakeGL::drawLineStrip(const View<glm::vec3> points)
 {
     const auto transform = [this](const glm::vec3 vert) { return vert + m_offset; };
-    const float extension = CONNECTION_LINE_WIDTH * 0.5f;
+    const float lineWidth = m_highlighted ? CONNECTION_LINE_WIDTH * 1.6f : CONNECTION_LINE_WIDTH;
+    const float extension = lineWidth * 0.5f;
 
     // Helper lambda to generate a quad between two points with a specific color.
-    auto generateQuad = [this](const glm::vec3 p1, const glm::vec3 p2, const Color quad_color) {
-        auto &verts = deref(m_currentBuffer).quadVerts;
+    auto generateQuad =
+        [this, lineWidth](const glm::vec3 p1, const glm::vec3 p2, const Color quad_color) {
+            auto &verts = deref(m_currentBuffer).quadVerts;
 
-        const glm::vec3 segment = p2 - p1;
-        if (mmgl::isNearZero(segment)) {
-            mmgl::drawZeroLengthSquare(verts, p1, CONNECTION_LINE_WIDTH, quad_color);
-            return;
-        }
+            const glm::vec3 segment = p2 - p1;
+            if (mmgl::isNearZero(segment)) {
+                mmgl::drawZeroLengthSquare(verts, p1, lineWidth, quad_color);
+                return;
+            }
 
-        const glm::vec3 dir = glm::normalize(segment);
-        const glm::vec3 perp_normal_1 = mmgl::getPerpendicularNormal(dir);
-        mmgl::generateLineQuad(verts, p1, p2, CONNECTION_LINE_WIDTH, quad_color, perp_normal_1);
+            const glm::vec3 dir = glm::normalize(segment);
+            const glm::vec3 perp_normal_1 = mmgl::getPerpendicularNormal(dir);
+            mmgl::generateLineQuad(verts, p1, p2, lineWidth, quad_color, perp_normal_1);
 
-        // If the line crosses different Z-layers, draw a second perpendicular quad to form a "cross" shape.
-        if (isCrossingZAxis(p1, p2)) {
-            const glm::vec3 perp_normal_2 = mmgl::getOrthogonalNormal(dir, perp_normal_1);
-            mmgl::generateLineQuad(verts, p1, p2, CONNECTION_LINE_WIDTH, quad_color, perp_normal_2);
-        }
-    };
+            // If the line crosses different Z-layers, draw a second perpendicular quad to form a "cross" shape.
+            if (isCrossingZAxis(p1, p2)) {
+                const glm::vec3 perp_normal_2 = mmgl::getOrthogonalNormal(dir, perp_normal_1);
+                mmgl::generateLineQuad(verts, p1, p2, lineWidth, quad_color, perp_normal_2);
+            }
+        };
 
     const auto size = points.size();
     assert(size >= 2);
 
-    const Color base_color = isNormal() ? getCanvasNamedColorOptions().connectionNormalColor
-                                        : Colors::red;
+    const Color base_color = getColor();
 
     for (size_t i = 1; i < size; ++i) {
         const glm::vec3 start_orig = points[i - 1u];
@@ -816,7 +950,7 @@ void ConnectionDrawer::ConnectionFakeGL::drawLineStrip(const View<glm::vec3> poi
         }
 
         // If the segment crosses the Z-axis, apply fading.
-        if (isCrossingZAxis(start_v, end_v)) {
+        if (!m_highlighted && isCrossingZAxis(start_v, end_v)) {
             current_segment_color = current_segment_color.withAlpha(FAINT_CONNECTION_ALPHA);
         }
 
@@ -835,7 +969,7 @@ void ConnectionDrawer::ConnectionFakeGL::drawLineStrip(const View<glm::vec3> poi
         }
 
         // If it's not a long line, just draw a single quad.
-        if (!isLongLine(quad_start_v, quad_end_v)) {
+        if (m_highlighted || !isLongLine(quad_start_v, quad_end_v)) {
             generateQuad(quad_start_v, quad_end_v, current_segment_color);
             continue;
         }

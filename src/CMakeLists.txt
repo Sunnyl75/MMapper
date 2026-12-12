@@ -66,6 +66,8 @@ set(mmapper_SRCS
     display/CanvasMouseModeEnum.h
     display/Characters.cpp
     display/Characters.h
+    display/ConnectionHighlights.cpp
+    display/ConnectionHighlights.h
     display/ConnectionLineBuilder.cpp
     display/ConnectionLineBuilder.h
     display/Connections.cpp

@@ -384,6 +384,9 @@ bool MapCanvas::hostInitializeGL()
     setConfig().canvas.organicTerrain.registerChangeCallback(m_lifetime, [this]() {
         this->requestForceUpdateMeshes();
     });
+    setConfig().canvas.colorConnectionsByLength.registerChangeCallback(m_lifetime, [this]() {
+        this->requestForceUpdateMeshes();
+    });
 
     setConfig().canvas.antialiasingSamples.registerChangeCallback(m_lifetime, [this]() {
         markMultisamplingDirty();
@@ -916,6 +919,7 @@ void MapCanvas::paintMap()
 
 void MapCanvas::paintSelections()
 {
+    paintHighlightedConnections();
     paintSelectedRooms();
     paintSelectedConnection();
     paintSelectionArea();

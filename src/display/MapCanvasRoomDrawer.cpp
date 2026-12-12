@@ -64,6 +64,7 @@ struct NODISCARD VisitRoomOptions final
     SharedNamedColorOptions colorSettings;
     bool drawNotMappedExits = false;
     bool organicTerrain = false;
+    bool colorConnectionsByLength = false;
 };
 
 enum class NODISCARD StreamTypeEnum { OutFlow, InFlow };
@@ -83,6 +84,7 @@ NODISCARD static VisitRoomOptions getVisitRoomOptions()
     result.colorSettings = config.colorSettings.clone();
     result.drawNotMappedExits = canvas.showUnmappedExits.get();
     result.organicTerrain = canvas.organicTerrain.get();
+    result.colorConnectionsByLength = canvas.colorConnectionsByLength.get();
     return result;
 }
 
@@ -1996,7 +1998,11 @@ static void generateAllLayerMeshes(InternalData &internalData,
             cdb.clear();
             rnb.clear();
 
-            ConnectionDrawer cd{cdb, rnb, thisLayer, bounds};
+            ConnectionDrawer cd{cdb,
+                                rnb,
+                                thisLayer,
+                                bounds,
+                                visitRoomOptions.colorConnectionsByLength};
             {
                 DECL_TIMER(t7, "generateAllLayerMeshes.loop.part3b");
                 // pass 2: add to buffers
